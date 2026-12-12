@@ -1513,7 +1513,7 @@
         },
         "inputs": {
           "Cargo.toml": "1b11344fede92cd34275f7492f13ca3abfcc4ca2bc461cae3a14b4d4e6aa8045",
-          "crates/ffi/Cargo.toml": "00cd20ad0b011158e9ee87f11b83e98c329ef9803822ed87ea8e76c37dbb372e"
+          "crates/ffi/Cargo.toml": "057310736b86865ccd7cb9b4e40036b942c23ac2d387e23c647f9ec4461b0b2c"
         },
         "name": "window-management-ffi",
         "source": "workspace",
@@ -1560,7 +1560,7 @@
       "Cargo.lock": "3e5b9638168cab8bf869907da4dfdf2dfaaba090098c3e068204778910a04904",
       "Cargo.toml": "1b11344fede92cd34275f7492f13ca3abfcc4ca2bc461cae3a14b4d4e6aa8045",
       "crates/core/Cargo.toml": "236a0e45fdbbe9287bafbe49c3009ccaf93055db7fb7a98ccfd68cc896e83927",
-      "crates/ffi/Cargo.toml": "00cd20ad0b011158e9ee87f11b83e98c329ef9803822ed87ea8e76c37dbb372e",
+      "crates/ffi/Cargo.toml": "057310736b86865ccd7cb9b4e40036b942c23ac2d387e23c647f9ec4461b0b2c",
       "rust-toolchain.toml": "6b1cf8341d9a08d76c6deb1e9df90a0b208d0ef0d00ee05e0173e9cd4f0f425d"
     }
   },
@@ -1654,7 +1654,7 @@
     "crates/core/src/lib.rs": "95523ccd85857aa4e545c106e4f651e25b44724b02e56f0e427f4ef101e993cb",
     "crates/core/src/requests.rs": "ed4503d103a17cc5fc6456eb9b0d395f7203495c4f6d241d3d49635aaf26ca16",
     "crates/core/src/snapshots.rs": "19c4c42dae78f54df4b47306b7e18456dee074eed28c2b2014ecdc85215f845e",
-    "crates/ffi/Cargo.toml": "00cd20ad0b011158e9ee87f11b83e98c329ef9803822ed87ea8e76c37dbb372e",
+    "crates/ffi/Cargo.toml": "057310736b86865ccd7cb9b4e40036b942c23ac2d387e23c647f9ec4461b0b2c",
     "crates/ffi/include/window_management.h": "758513bdd75f4aa41a374f8462415a6b21c2475da9cd3d83850a28ab9354d93a",
     "crates/ffi/module.modulemap": "e9e64da17b6b1f007923b57fbcb89b87be4b9bbdc94aa98e25065914c3effe8f",
     "crates/ffi/src/lib.rs": "7369416d12515384d4a8cb28643d4b6955d0fb8900542cab473df2c0ca54ccfe",
@@ -1700,9 +1700,9 @@
     "cargo_build.py": "5f7f48290c18d6850a36b5a0382917447bdda39fa1557e8d13aec7318c39b7d2",
     "crates/rustc-dep-info/src/main.rs": "228070a68e5b7b261e47df3d8ed2973d476048b1f2e0e6b0d33929c679dcde0e",
     "ffi.py": "a3847e6f62fdcd37fa9454f508c9121439346fbb6b72756bc16178af89077301",
-    "manifest.py": "5acc1f43bb395f8cf3af805a1a88f94dc493d3d9c667caad990c4732f921d187",
+    "manifest.py": "01be746ba94e7cf91831097239f55c646abb233dafeb56d22a8e7805bcd2d380",
     "native_plan.py": "9c4078963803b85c63f78e8f461f3a0426fb4de92a5626a25f890dc0e30b9970",
     "rust_tools.py": "a27129e31668b0994307d4d74045514eefe169e889867f1e44c32e9e82fb85da",
-    "xcframework.py": "d064e83fff664cb3aed6fc077237f6edaa3cda748badace2412e0740621e1c19"
+    "xcframework.py": "efcfe9b2f2b346cba538e0096fead884ea39906dd9ce406a08288bf568bb3048"
   }
 }

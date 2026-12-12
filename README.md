@@ -203,9 +203,10 @@ Upstream notices are retained in `ThirdParty/`. Package and Windows acceptance d
 
 ### Setup and checks
 
-From the SDK root, use Swift 6.3 or later on macOS 26 or later. Review
-[`mise.toml`](mise.toml) and [`rust-toolchain.toml`](rust-toolchain.toml)
-for the pinned tools:
+From the SDK root, use Swift 6.3 or later on macOS 26 or later and mise 2026.10.15
+or later. Review [`mise.toml`](mise.toml) and
+[`rust-toolchain.toml`](rust-toolchain.toml) for developer tools. The SDK Tooling
+revision and NuGet package inputs are declared in [`sdk-tooling.toml`](sdk-tooling.toml).
 
 ```sh
 mise trust mise.toml
