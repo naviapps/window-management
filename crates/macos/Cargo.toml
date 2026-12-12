@@ -31,7 +31,11 @@ objc2-core-foundation = { version = "=0.3.2", default-features = false, features
   "CFNumber",
   "CFString",
 ] }
-objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSEnumerator", "NSValue"] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = [
+  "std",
+  "NSEnumerator",
+  "NSValue",
+] }
 objc2-core-graphics = { version = "=0.3.2", default-features = false, features = [
   "std",
   "CGGeometry",
