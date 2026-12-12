@@ -32,8 +32,8 @@ struct WindowListProviderStub: WindowListProviding {
     ]
   }
 
-  func windowList(for _: WindowListRequest) -> (any Sequence<WindowListCandidate>)? {
-    entries?.lazy.map(\.candidate)
+  func windowList(for _: WindowListRequest) -> CFArray? {
+    entries.map { $0.map(\.dictionary) as CFArray }
   }
 }
 

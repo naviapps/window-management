@@ -91,7 +91,32 @@ fn main() {
         placement_frame(removed, window, &displays, true),
         Some(rect(400.0, 50.0, 390.0, 540.0))
     );
+    #[cfg(target_os = "macos")]
+    check_macos_window_query();
     println!(
         "Standalone Rust Git WindowManagement consumer passed placement and display selection."
     );
+}
+
+#[cfg(target_os = "macos")]
+fn check_macos_window_query() {
+    use window_management_macos::{Query, Selection, WindowList};
+
+    let pid = i32::try_from(std::process::id()).unwrap();
+    let filter = SnapshotFilter {
+        included_owner_process_identifiers: [pid.into()].into(),
+        ..SnapshotFilter::default()
+    };
+    match Query::new(Selection::All, &filter).read() {
+        Some(WindowList::Windows(windows)) => {
+            assert!(
+                windows
+                    .iter()
+                    .all(|window| window.owner_process_identifier == pid)
+            );
+            println!("Native Rust window search accepted only the consumer process.");
+        }
+        None => println!("Native Rust window search is unavailable without a window server."),
+        Some(WindowList::Owner(_)) => panic!("Window search returned the wrong result"),
+    }
 }

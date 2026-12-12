@@ -44,11 +44,9 @@ final class WindowManagementSourceBoundaryTests: XCTestCase {
       "AXWindowError",
       "RunningApplicationChecking",
       "NSRunningApplicationChecker",
-      "SystemWindowListProvider",
-      "WindowListCandidate",
+      "NativeWindowList",
       "WindowListProviding",
       "WindowListRequest",
-      "WindowListSnapshotMapper",
       "WindowRoleResolver",
     ]
 

@@ -158,6 +158,7 @@ pub extern "C" fn window_management_display_adjacent(index: i64, previous: u32, 
     window_management::adjacent_index(index, previous != 0, count).map_or(-1, |i| i as i64)
 }
 
+mod macos;
 mod snapshots;
 mod values;
 mod windows;

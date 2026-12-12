@@ -11,7 +11,8 @@ let package = Package(
   targets: [
     .binaryTarget(name: "CWindowManagement", path: "Artifacts/CWindowManagement.xcframework"),
     .target(name: "WindowManagement", dependencies: ["CWindowManagement"]),
-    .target(name: "WindowManagementMacOS", dependencies: ["WindowManagement"]),
+    .target(
+      name: "WindowManagementMacOS", dependencies: ["CWindowManagement", "WindowManagement"]),
     .testTarget(name: "WindowManagementTests", dependencies: ["WindowManagement"]),
     .testTarget(
       name: "WindowManagementMacOSTests",

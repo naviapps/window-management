@@ -13,6 +13,7 @@ parse_deps = true
 include = ["window-management"]
 
 [export.rename]
+"MacOSWindowListRequest" = "WindowManagementMacOSWindowListRequest"
 Rect = "WindowManagementRect"
 Display = "WindowManagementDisplay"
 RectResult = "WindowManagementRectResult"

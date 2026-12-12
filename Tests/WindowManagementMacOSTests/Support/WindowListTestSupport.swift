@@ -13,7 +13,7 @@ struct WindowListEntry: Sendable {
   var ownerName: String? = nil
   var title: String? = nil
 
-  var candidate: WindowListCandidate {
+  var dictionary: NSDictionary {
     let values: [String: Any?] = [
       kCGWindowLayer as String: layer.map(NSNumber.init(value:)),
       kCGWindowBounds as String: frame?.dictionaryRepresentation,
@@ -22,7 +22,7 @@ struct WindowListEntry: Sendable {
       kCGWindowOwnerName as String: ownerName,
       kCGWindowName as String: title,
     ]
-    return WindowListCandidate(values: values.compactMapValues { $0 } as NSDictionary)
+    return values.compactMapValues { $0 } as NSDictionary
   }
 }
 
@@ -46,12 +46,12 @@ final class WindowListProviderSpy: WindowListProviding {
     state.withLock { $0.entries = entries }
   }
 
-  func windowList(for request: WindowListRequest) -> (any Sequence<WindowListCandidate>)? {
+  func windowList(for request: WindowListRequest) -> CFArray? {
     let entries = state.withLock {
       $0.requests.append(request)
       return $0.entries
     }
-    return entries?.lazy.map(\.candidate)
+    return entries.map { $0.map(\.dictionary) as CFArray }
   }
 }
 
@@ -64,9 +64,9 @@ final class NativeWindowListProviderSpy: WindowListProviding, @unchecked Sendabl
 
   init(windowInfo: [NSDictionary]?) { self.windowInfo = windowInfo }
 
-  func windowList(for request: WindowListRequest) -> (any Sequence<WindowListCandidate>)? {
+  func windowList(for request: WindowListRequest) -> CFArray? {
     requestsStorage.withLock { $0.append(request) }
-    return windowInfo?.lazy.map(WindowListCandidate.init)
+    return windowInfo.map { $0 as CFArray }
   }
 }
 

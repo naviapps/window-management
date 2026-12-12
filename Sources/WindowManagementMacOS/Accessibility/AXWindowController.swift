@@ -20,7 +20,7 @@ public struct AXWindowController:
     systemWideElement: AXUIElement,
     applicationChecker: any RunningApplicationChecking =
       NSRunningApplicationChecker(),
-    windowListProvider: any WindowListProviding = SystemWindowListProvider()
+    windowListProvider: (any WindowListProviding)? = nil
   ) {
     access = AXWindowAccess(
       accessibilityClient: accessibilityClient,

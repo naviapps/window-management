@@ -22,3 +22,10 @@ window-management = { path = "../core" }
 
 [target.'cfg(windows)'.dependencies]
 window-management-windows = { path = "../windows" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+window-management-macos = { path = "../macos" }
+objc2-core-foundation = { version = "=0.3.2", default-features = false, features = [
+  "std",
+  "CFString",
+] }

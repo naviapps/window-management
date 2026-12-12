@@ -6,22 +6,18 @@ MANAGED_BUILD_DIRS := fixtures/acceptance/windows/host \
 
 .DEFAULT_GOAL := check
 
-.PHONY: check check-source test-managed check-distribution build build-release clean format lint test test-consumer test-installed-consumers native native-verify check-header generate-header test-rust test-dotnet test-c test-distribution-tools
+.PHONY: check check-source test-managed check-distribution build build-release clean format lint test test-consumer test-installed-consumers native prepare-native native-verify check-header generate-header test-rust test-dotnet test-c test-distribution-tools
 
 check: check-source test test-consumer
 
 check-source: lint check-header test-rust test-managed
 
-check-distribution: native-verify build-release test-distribution-tools test-installed-consumers test-dotnet
+check-distribution: build-release test-distribution-tools test-installed-consumers test-dotnet
 
-# Native verification checks and prepares the declarations used by both clients.
-ifneq ($(filter check-distribution native-verify,$(MAKECMDGOALS)),)
-check-header: native-verify
-test-c: | native-verify
-else
-check-header:
+build build-release test test-consumer test-c test-dotnet test-installed-consumers: prepare-native
+
+check-header: prepare-native
 	$(SDK_TOOLING) c-headers check
-endif
 
 build:
 	swift build $(SWIFT_FLAGS)
@@ -30,7 +26,7 @@ build-release:
 	swift build -c release $(SWIFT_FLAGS)
 
 clean:
-	$(SDK_TOOLING) clean .build target .native-build fixtures/consumers/swift/.build \
+	$(SDK_TOOLING) clean .build target .native-build Artifacts fixtures/consumers/swift/.build \
 	  $(foreach dir,$(MANAGED_BUILD_DIRS),$(dir)/bin $(dir)/obj)
 
 format:
@@ -45,12 +41,13 @@ test:
 test-consumer:
 	$(SDK_TOOLING) swift-consumer
 
-# Keep header preparation ordered when other checks share this invocation.
-test-installed-consumers: | $(if $(filter-out test-installed-consumers,$(MAKECMDGOALS)),check-header)
+test-installed-consumers:
 	$(SDK_TOOLING) rust-c-consumers
 
-native:
-	$(SDK_TOOLING) xcframework
+native: prepare-native
+
+prepare-native:
+	$(SDK_TOOLING) xcframework --ensure
 
 native-verify:
 	$(SDK_TOOLING) xcframework --verify

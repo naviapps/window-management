@@ -18,7 +18,7 @@ struct AXWindowAccess {
     systemWideElement: AXUIElement,
     applicationChecker: any RunningApplicationChecking =
       NSRunningApplicationChecker(),
-    windowListProvider: any WindowListProviding = SystemWindowListProvider()
+    windowListProvider: (any WindowListProviding)? = nil
   ) {
     self.init(
       accessibilityClient: accessibilityClient,

@@ -33,7 +33,7 @@ public enum WindowRequestCodec {
   }
 }
 
-enum WindowJSON {
+package enum WindowJSON {
   static func decode(_ data: Data, kind: UInt32) throws -> WindowManagementDecodedValue {
     checkABI()
     var value = WindowManagementDecodedValue()
@@ -55,7 +55,7 @@ enum WindowJSON {
       window_management_abi_version() == WINDOW_MANAGEMENT_ABI_VERSION,
       "Unsupported native window ABI")
   }
-  static func consume(_ owner: OpaquePointer?) throws -> Data {
+  package static func consume(_ owner: OpaquePointer?) throws -> Data {
     try read(owner) { Data(buffer: $0) }
   }
   private static func read<Value>(

@@ -9,3 +9,4 @@ publish = false
 
 [dependencies]
 window-management = { git = "https://github.com/naviapps/window-management.git", rev = "@SDK_REVISION@" }
+window-management-macos = { git = "https://github.com/naviapps/window-management.git", rev = "@SDK_REVISION@" }

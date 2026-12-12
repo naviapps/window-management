@@ -15,13 +15,14 @@ onboarding, product policy, persistence and UI.
 
 ### Swift
 
-Add `https://github.com/naviapps/window-management.git` to a Swift package and pin
-its full commit ID. Select `WindowManagement` for values/codecs or
-`WindowManagementMacOS` for native macOS control. The tracked XCFramework needs no
-Rust build on the consumer's machine.
+Check out the desired SDK revision and run `mise exec -- make prepare-native`
+after installing the [development tools](#setup-and-checks). From your Swift
+package, use a local dependency on that checkout. Select `WindowManagement`
+for values and codecs or `WindowManagementMacOS` for native macOS control.
+Existing revisions that bundle the framework can still be consumed by their
+original Git pins.
 
-For example, a Swift 6.3 client on macOS 26 can use this complete manifest. Replace
-`FULL_40_CHARACTER_PUBLISHED_COMMIT_ID` with the chosen published SDK revision:
+A Swift 6.3 client on macOS 26 can use this manifest with the SDK in a sibling directory.
 
 ```swift
 // swift-tools-version: 6.3
@@ -31,9 +32,7 @@ let package = Package(
   name: "WindowClient",
   platforms: [.macOS(.v26)],
   dependencies: [
-    .package(
-      url: "https://github.com/naviapps/window-management.git",
-      revision: "FULL_40_CHARACTER_PUBLISHED_COMMIT_ID")
+    .package(path: "../window-management")
   ],
   targets: [
     .executableTarget(
@@ -47,7 +46,7 @@ let package = Package(
 ```
 
 Place client code under `Sources/WindowClient/`. This package has no external
-Swift package dependencies; its native runtime and retained notices are tracked.
+Swift package dependencies. Build the native runtime before resolving the package.
 
 ### Rust
 
@@ -60,6 +59,10 @@ window-management = { git = "https://github.com/naviapps/window-management.git",
 ```
 
 The client uses its own `Cargo.lock` and the Rust toolchain for its target.
+On macOS, add `window-management-macos` at the same revision for native window
+queries. Call `Query::new(Selection::All, &filter).read()` with a
+`window_management::SnapshotFilter`. The crate calls Core Graphics and AppKit
+directly and does not need the C framework or Swift.
 `window-management-windows` is the separate Win32 adapter. The workspace
 declares Rust 1.85. The installed consumer gate uses the toolchain in
 `rust-toolchain.toml` and does not establish build or runtime support at the
@@ -68,6 +71,9 @@ declared minimum.
 ### C
 
 The native ABI is 8. Keep headers and native libraries from the same SDK build.
+`window_management_macos_window_list` returns owned JSON for visible windows,
+point hits, a known window, or its owner PID. A null result means the system list
+is unavailable. Destroy a result with `window_management_json_destroy`.
 
 Compile a snapshot filter with `window_management_window_filter_compile`.
 The separate JSON result contains the canonical filter or a diagnostic.
@@ -211,6 +217,7 @@ revision and NuGet package inputs are declared in [`sdk-tooling.toml`](sdk-tooli
 ```sh
 mise trust mise.toml
 mise install
+mise exec -- rustup target add aarch64-apple-darwin x86_64-apple-darwin
 mise exec -- cargo fetch --locked
 mise exec -- make check
 ```
@@ -218,16 +225,16 @@ mise exec -- make check
 Fetching prepares the Cargo cache for locked offline checks. Use
 `mise exec -- make <target>` so pinned tools remain available in temporary clients.
 
-| Target                     | SDK coverage                                                                            |
-| -------------------------- | --------------------------------------------------------------------------------------- |
-| `check`                    | Lint, Rust tests and Clippy, strict Swift tests, Swift consumer and managed compilation |
-| `check-distribution`       | Framework, Swift release build, distribution fixtures and installed clients             |
-| `test-rust`                | Clippy and workspace tests with `--locked --offline`                                    |
-| `test-consumer`            | Both Swift products installed with synthetic providers                                  |
-| `test-installed-consumers` | Independent Rust Git client and installed-framework C client                            |
-| `test-c` / `test-dotnet`   | Native C / managed boundary fixtures against the framework                              |
-| `check-header`             | Compare the generated C header and module map with the bundled framework                |
-| `native` / `native-verify` | Rebuild / verify the universal macOS framework and receipt                              |
+| Target                             | SDK coverage                                                                            |
+| ---------------------------------- | --------------------------------------------------------------------------------------- |
+| `check`                            | Lint, Rust tests and Clippy, strict Swift tests, Swift consumer and managed compilation |
+| `check-distribution`               | Framework, Swift release build, distribution fixtures and installed clients             |
+| `test-rust`                        | Clippy and workspace tests with `--locked --offline`                                    |
+| `test-consumer`                    | Both Swift products installed with synthetic providers                                  |
+| `test-installed-consumers`         | Independent Rust Git client and installed-framework C client                            |
+| `test-c` / `test-dotnet`           | Native C / managed boundary fixtures against the framework                              |
+| `check-header`                     | Compare the generated C header and module map with the bundled framework                |
+| `prepare-native` / `native-verify` | Build when required / verify the universal macOS framework and receipt                  |
 
 Use `mise exec -- make lint` to check owned source and `mise exec -- make format`
 to format it. Set `DOTNET_BIN` to the absolute path of a .NET executable to
@@ -271,10 +278,10 @@ For shallow checkouts, pass a complete repository/bundle with
 with an unused `--evidence` path outside the checkout. This does not test remote
 credentials, Windows DLLs or a framework rebuild.
 
-`Artifacts/CWindowManagement.xcframework` and `Artifacts/native-build.json` are retained
-consumer inputs. Before the first local rebuild, install both Rust targets with
-`mise exec -- rustup target add aarch64-apple-darwin x86_64-apple-darwin`.
-Run `mise exec -- make native` after captured production inputs change. The build
+`Artifacts/CWindowManagement.xcframework` and `Artifacts/native-build.json` are local
+build outputs. Run `mise exec -- make prepare-native` before using the checkout
+as a Swift dependency. It verifies the local framework and rebuilds it when required.
+The build
 generates the C header and module map under `crates/ffi/` and
 bundles them in the XCFramework. Git ignores the local copies. To generate only
 these files, run `mise exec -- make generate-header`. Use `mise exec -- make native-verify`
@@ -282,9 +289,14 @@ to verify the bundled declarations and framework receipt. Test-only Rust edits d
 The receipt records the native build policy and its inputs.
 The framework combines original notices in `Resources/ThirdPartyNotices.txt`; originals
 and Rust provenance remain in `ThirdParty/` and accompany selected NuGet runtimes.
+The selected objc2 release archives omit their license text. The retained
+`LICENSE.md` is identical across the crate commits recorded in the registry
+notice manifest. All selected packages are used under their MIT option. The
+retained [MIT text](https://github.com/madsmtm/objc2/blob/ee9a7ada2131f5944b8750428e265c15632f2a19/LICENSE-MIT.txt)
+comes from the upstream commit that added the license bodies.
 
 Build Windows assets on Windows and retain the DLL and receipt in
-`.native-build/windows/win-x64`. On macOS, pack and test the tracked framework
+`.native-build/windows/win-x64`. On macOS, pack and test the prepared framework
 directly from a clean checkout after [setup](#setup-and-checks):
 
 ```sh
@@ -312,7 +324,7 @@ Packages and receipts remain local or CI artifacts until separately published.
 ### Owned platform acceptance
 
 GitHub Actions runs the same strict Swift tests and standalone Swift consumer
-against the tracked framework on macOS 26 and 27. The public Windows x64 job
+against the locally built framework on macOS 26 and 27. The public Windows x64 job
 runs Rust and .NET binding tests.
 In an owned ephemeral VM, `OwnedWindowListRuntimeTests` covers fixture-owned windows,
 ordering, transparent-front-window hits and reads after closure. With

@@ -490,6 +490,20 @@ final class WindowSnapshotQueryTests: XCTestCase {
     }
   }
 
+  func testSnapshotForWindowIdentifierUsesRequestedTargetInDifferentSourceQuery() throws {
+    let provider = WindowListProviderSpy(entries: [
+      makeWindowEntry(layer: 0, frame: .zero, ownerProcessIdentifier: 123, windowIdentifier: 111),
+      makeWindowEntry(layer: 0, frame: .zero, ownerProcessIdentifier: 456, windowIdentifier: 222),
+    ])
+    let query = WindowSnapshotQuery(
+      makeSingleWindowRequest: { _ in
+        .window(111, options: .optionOnScreenAboveWindow)
+      },
+      listProvider: provider)
+    XCTAssertEqual(try query.snapshot(for: 222)?.ownerProcessIdentifier, 456)
+    XCTAssertEqual(provider.requests, [.window(111, options: .optionOnScreenAboveWindow)])
+  }
+
   func testSnapshotForWindowIdentifierSkipsUnrelatedEntriesWithoutResolvingOwners() throws {
     let provider = WindowListProviderSpy(entries: [
       makeWindowEntry(layer: 0, frame: .zero, ownerProcessIdentifier: 123, windowIdentifier: 111)

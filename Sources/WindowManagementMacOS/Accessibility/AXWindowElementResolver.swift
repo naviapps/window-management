@@ -7,12 +7,12 @@ struct AXWindowElementResolver {
   private let accessibilityClient: AXClient
   private let systemWideElement: AXUIElement
   private let applicationChecker: any RunningApplicationChecking
-  private let windowListProvider: any WindowListProviding
+  private let windowListProvider: (any WindowListProviding)?
 
   init(
     accessibilityClient: AXClient,
     applicationChecker: any RunningApplicationChecking = NSRunningApplicationChecker(),
-    windowListProvider: any WindowListProviding = SystemWindowListProvider()
+    windowListProvider: (any WindowListProviding)? = nil
   ) {
     self.init(
       accessibilityClient: accessibilityClient,
@@ -26,7 +26,7 @@ struct AXWindowElementResolver {
     accessibilityClient: AXClient = .live,
     systemWideElement: AXUIElement,
     applicationChecker: any RunningApplicationChecking,
-    windowListProvider: any WindowListProviding = SystemWindowListProvider()
+    windowListProvider: (any WindowListProviding)? = nil
   ) {
     self.accessibilityClient = accessibilityClient
     self.systemWideElement = systemWideElement
@@ -72,10 +72,8 @@ struct AXWindowElementResolver {
     let target = WindowTarget.windowIdentifier(windowIdentifier)
 
     guard
-      let windowListEntry = windowListProvider.windowList(
-        for: .window(windowIdentifier)
-      )?.first(where: { $0.windowIdentifier == windowIdentifier }),
-      let ownerProcessIdentifier = windowListEntry.ownerProcessIdentifier
+      let ownerProcessIdentifier = try? NativeWindowList.ownerProcessIdentifier(
+        for: windowIdentifier, listProvider: windowListProvider)
     else {
       throw AXWindowError.windowNotFound(target)
     }

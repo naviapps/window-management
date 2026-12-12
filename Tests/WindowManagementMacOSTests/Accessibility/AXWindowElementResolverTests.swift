@@ -370,7 +370,7 @@ final class AXWindowElementResolverTests: XCTestCase {
     accessibilityClient: AXClient,
     systemWideElement: AXUIElement = AXUIElementCreateSystemWide(),
     applicationChecker: any RunningApplicationChecking = RunningApplicationCheckerStub(),
-    windowListProvider: any WindowListProviding = SystemWindowListProvider()
+    windowListProvider: (any WindowListProviding)? = nil
   ) -> AXWindowElementResolver {
     AXWindowElementResolver(
       accessibilityClient: accessibilityClient,
@@ -481,10 +481,10 @@ private final class RecordingWindowListProvider:
     self.entries = entries
   }
 
-  func windowList(for request: WindowListRequest) -> (any Sequence<WindowListCandidate>)? {
+  func windowList(for request: WindowListRequest) -> CFArray? {
     requestsStorage.withLock {
       $0.append(request)
     }
-    return entries?.lazy.map(\.candidate)
+    return entries.map { $0.map(\.dictionary) as CFArray }
   }
 }

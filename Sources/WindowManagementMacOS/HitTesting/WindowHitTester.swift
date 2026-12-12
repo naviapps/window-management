@@ -5,9 +5,8 @@ import WindowManagement
 /// A native window with zero overall alpha does not count as a hit.
 public struct WindowHitTester: WindowHitTesting, Sendable {
   private let request: WindowListRequest
-  private let listProvider: any WindowListProviding
   private let pointTransform: @Sendable (CGPoint) -> CGPoint
-  private let mapper: WindowListSnapshotMapper
+  private let native: NativeWindowList
 
   /// Creates a hit tester for normal-level windows using the system window list.
   public init(
@@ -15,7 +14,7 @@ public struct WindowHitTester: WindowHitTesting, Sendable {
     filter: WindowSnapshotFilter = .init()
   ) {
     self.init(
-      listProvider: SystemWindowListProvider(),
+      listProvider: nil,
       pointTransform: pointTransform,
       filter: filter
     )
@@ -32,7 +31,7 @@ public struct WindowHitTester: WindowHitTesting, Sendable {
     filter: WindowSnapshotFilter = .init()
   ) {
     self.init(
-      listProvider: SystemWindowListProvider(),
+      listProvider: nil,
       pointTransform: pointTransform,
       filter: filter,
       windowLayers: windowLevels
@@ -41,7 +40,7 @@ public struct WindowHitTester: WindowHitTesting, Sendable {
 
   init(
     request: WindowListRequest = .onScreenWindows,
-    listProvider: any WindowListProviding,
+    listProvider: (any WindowListProviding)?,
     pointTransform: @escaping @Sendable (CGPoint) -> CGPoint = { $0 },
     ownerBundleIdentifierProvider: any WindowOwnerBundleIdentifierProviding =
       NSRunningApplicationBundleIdentifierProvider(),
@@ -49,27 +48,21 @@ public struct WindowHitTester: WindowHitTesting, Sendable {
     windowLayers: Set<CGWindowLevel> = [0]
   ) {
     self.request = request
-    self.listProvider = listProvider
     self.pointTransform = pointTransform
-    mapper = WindowListSnapshotMapper(
-      ownerBundleIdentifierProvider: ownerBundleIdentifierProvider,
-      filter: filter,
-      windowLayers: windowLayers
-    )
+    native = NativeWindowList(
+      filter: filter, levels: windowLayers, provider: listProvider,
+      owner: ownerBundleIdentifierProvider)
   }
 
   /// Returns the topmost matching window at the given point.
   public func hitTest(at point: CGPoint) -> WindowHitTestResult {
-    guard let windowList = listProvider.windowList(for: request) else {
+    do {
+      let hit = try native.snapshots(
+        for: request, selection: 2, point: point, transform: pointTransform
+      ).first
+      return hit.map(WindowHitTestResult.hit) ?? .miss(.noMatchingWindowAtPoint)
+    } catch {
       return .miss(.sourceUnavailable)
     }
-
-    let transformedPoint = pointTransform(point)
-    for entry in windowList {
-      if let snapshot = mapper.snapshot(from: entry, containing: transformedPoint) {
-        return .hit(snapshot)
-      }
-    }
-    return .miss(.noMatchingWindowAtPoint)
   }
 }
