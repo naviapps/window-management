@@ -164,8 +164,12 @@ class WindowsToolsTests(unittest.TestCase):
             (None, False, False),
             ("package", False, False),
             ("name", False, False),
+            ("outside", False, False),
             ("missing", False, False),
             ("receipt", False, False),
+            ("native-build", False, False),
+            ("native-receipt", False, False),
+            ("receipt-bytes", False, False),
             ("support", False, False),
             (None, False, True),
             ("support", False, True),
@@ -182,51 +186,56 @@ class WindowsToolsTests(unittest.TestCase):
                 sdk = str(root / "tooling/ci/run_sdk_tooling.py")
                 checker = "native acceptance"
                 packer = "pack-nuget"
-                results = []
+                receipt = package.with_suffix(".nupkg.json")
+                execution_env = {"DOTNET_BIN": str(root / "dotnet-x64.exe")}
+
+                def pack(checkout, runtimes, *, environment):
+                    self.assertEqual(checkout, root)
+                    self.assertEqual(runtimes, ("win-x64",))
+                    self.assertIs(environment, execution_env)
+                    seen.append(packer)
+                    package.parent.mkdir(parents=True)
+                    if changed != "missing":
+                        package.write_bytes(b"accepted")
+                    receipt.write_text(
+                        json.dumps(
+                            {
+                                "package": "different.nupkg"
+                                if changed == "receipt"
+                                else package.name,
+                                "runtimes": ["win-x64"],
+                                "nativeReceipts": {
+                                    "win-x64": hashlib.sha256(
+                                        b"stale"
+                                        if changed == "native-build"
+                                        else native.read_bytes()
+                                    ).hexdigest()
+                                },
+                                "sha256": hashlib.sha256(b"accepted").hexdigest(),
+                            }
+                        )
+                    )
+                    if changed == "name":
+                        return package.with_name("illegal..package.nupkg")
+                    if changed == "outside":
+                        return root / package.name
+                    return package
 
                 def run(*command):
-                    command = [str(value) for value in command]
-                    if command[1] == "run-sdk-fixture":
-                        script, *arguments = command[2:]
-                        seen.append(script)
-                    else:
-                        script, arguments = "nuget-consumer", command[1:]
-                        seen.append(script)
-                    if script == packer:
-                        self.assertEqual(arguments[:3], ["--runtime", "win-x64", "--result"])
-                        result = Path(arguments[3])
-                        self.assertFalse(result.exists())
-                        if changed != "missing":
-                            result.write_text(
-                                "../" + package.name if changed == "name" else package.name,
-                                encoding="utf-8",
-                            )
-                        results.append(result)
-                        package.parent.mkdir(parents=True)
-                        package.write_bytes(b"accepted")
-                        package.with_suffix(".nupkg.json").write_text(
-                            json.dumps(
-                                {
-                                    "package": "different.nupkg"
-                                    if changed == "receipt"
-                                    else package.name,
-                                    "runtimes": ["win-x64"],
-                                    "nativeReceipts": {
-                                        "win-x64": hashlib.sha256(native.read_bytes()).hexdigest()
-                                    },
-                                    "sha256": hashlib.sha256(b"accepted").hexdigest(),
-                                }
-                            )
-                        )
-                    else:
-                        self.assertEqual(
-                            arguments,
-                            ["-I", "-B", sdk, "nuget-consumer", str(package)],
-                        )
-                        if changed == "package":
-                            package.write_bytes(b"changed after acceptance")
+                    self.assertEqual(
+                        command, (sys.executable, "-I", "-B", sdk, "nuget-consumer", package)
+                    )
+                    self.assertEqual(os.environ.get("DOTNET_BIN"), None)
+                    seen.append("nuget-consumer")
+                    if changed == "package":
+                        package.write_bytes(b"changed after acceptance")
+                    if changed == "native-receipt":
+                        native.write_text('{"changed": true}')
+                    if changed == "receipt-bytes":
+                        with receipt.open("a", encoding="utf-8") as file:
+                            file.write("\n")
 
-                acceptance = Mock(run=Mock(side_effect=run))
+                acceptance = Mock(run=Mock(side_effect=run), env=execution_env)
 
                 def verify_native(_root, *, desktop):
                     seen.append(checker)
@@ -258,21 +267,18 @@ class WindowsToolsTests(unittest.TestCase):
                         side_effect=[{}, {"build.py": "updated"} if changed == "support" else {}],
                     ),
                     patch.object(ci, "verify_native", side_effect=verify_native) as native_check,
-                    patch.object(
-                        ci,
-                        "tooling_command",
-                        side_effect=lambda *arguments, root: [
-                            sys.executable,
-                            "run-sdk-fixture",
-                            *arguments[1:],
-                        ],
-                    ) as tooling_command,
+                    patch.object(ci, "pack_declared", side_effect=pack) as pack_declared,
                 ):
                     if changed:
                         error = {
                             "missing": "ordinary file inside the checkout",
-                            "name": "ordinary NuGet package name",
-                            "receipt": "differs from the accepted",
+                            "name": "ordinary NuGet package names",
+                            "outside": "inside the SDK's package feed",
+                            "receipt": "differs from its accepted receipt",
+                            "package": "differs from its accepted receipt",
+                            "native-build": "differs from the accepted x64 build",
+                            "native-receipt": "package changed during installed consumer",
+                            "receipt-bytes": "package changed during installed consumer",
                         }.get(changed, f"{changed} changed")
                         with self.assertRaisesRegex(ValueError, error):
                             ci.main(root=root, argv=options)
@@ -281,22 +287,14 @@ class WindowsToolsTests(unittest.TestCase):
                 native_check.assert_called_once_with(root, desktop=desktop)
                 if native_only:
                     tooling.command.assert_not_called()
-                    tooling_command.assert_not_called()
+                    pack_declared.assert_not_called()
                     acceptance.run.assert_not_called()
                     self.assertEqual(seen, [checker])
                 else:
-                    (result,) = results
-                    self.assertFalse(result.parent.exists())
-                    tooling_command.assert_called_once_with(
-                        "distribution",
-                        packer,
-                        "--runtime",
-                        "win-x64",
-                        "--result",
-                        result,
-                        root=root,
+                    pack_declared.assert_called_once_with(
+                        root, ("win-x64",), environment=execution_env
                     )
-                    if changed in ("missing", "name", "receipt"):
+                    if changed in ("missing", "name", "outside", "receipt", "native-build"):
                         tooling.command.assert_not_called()
                         self.assertEqual(seen, [checker, packer])
                     else:
@@ -309,6 +307,9 @@ class WindowsToolsTests(unittest.TestCase):
                     self.assertFalse(published.exists())
                 else:
                     self.assertEqual(published.read_bytes(), b"accepted")
+                    self.assertEqual(
+                        published.with_suffix(".nupkg.json").read_bytes(), receipt.read_bytes()
+                    )
 
     def test_desktop_stages_only_the_verified_x64_target_before_running_managed_tests(self):
         dos_header = bytearray(64)

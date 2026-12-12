@@ -8,11 +8,10 @@ import sys
 from pathlib import Path
 
 from sdk_tooling import vm_environment as vm
-from sdk_tooling.adapters import load, support_inputs, tooling_command
+from sdk_tooling.adapters import load, support_inputs
 from sdk_tooling.artifacts import file_sha256
-from sdk_tooling.distribution import ordinary_file, validate_package_names
+from sdk_tooling.nuget import pack_declared, package_snapshot
 from sdk_tooling.windows_delivery import RID
-from sdk_tooling.workspaces import temporary_workspace
 
 from distribution.verify_windows_native import verify_native
 
@@ -47,39 +46,20 @@ def main(root=None, argv=None):
             if inputs != support_inputs(root):
                 raise ValueError("Build support changed during Windows x64 acceptance")
             return
-        with temporary_workspace(build, prefix="windows-package-result-") as workspace:
-            result = workspace / "package.txt"
-            acceptance.run(
-                *tooling_command(
-                    "distribution", "pack-nuget", "--runtime", RID, "--result", result, root=root
-                )
-            )
-            name = ordinary_file(workspace, result.name).read_text(encoding="utf-8")
-        try:
-            validate_package_names((name,))
-        except ValueError:
-            raise ValueError("Expected an ordinary NuGet package name from the packer") from None
-        package = ordinary_file(build / "packages", name)
-        package_receipt = ordinary_file(package.parent, name + ".json")
-        receipt_bytes = package_receipt.read_bytes()
-        receipt = json.loads(receipt_bytes)
-        if (
-            receipt.get("package") != name
-            or receipt["runtimes"] != [RID]
-            or receipt["nativeReceipts"] != {RID: native_digest}
-            or receipt["sha256"] != file_sha256(package)
-        ):
+        package = pack_declared(root, (RID,), environment=acceptance.env)
+        if package.parent != build / "packages":
+            raise ValueError("Expected the Windows NuGet package inside the SDK's package feed")
+        accepted = package_snapshot(package, runtimes=(RID,))
+        if json.loads(accepted[1]).get("nativeReceipts") != {RID: native_digest}:
             raise ValueError("Windows package differs from the accepted x64 build")
         acceptance.run(*load("consumers.nuget").command(package))
         if inputs != support_inputs(root):
             raise ValueError("Build support changed during Windows x64 acceptance")
-        if (
-            receipt["sha256"] != file_sha256(package)
-            or receipt_bytes != package_receipt.read_bytes()
-            or native_digest != file_sha256(native_receipt)
+        if accepted != package_snapshot(package, runtimes=(RID,)) or native_digest != file_sha256(
+            native_receipt
         ):
             raise ValueError("Windows x64 package changed during installed consumer acceptance")
-        accepted_packages = (package, package_receipt)
+        accepted_packages = (package, package.with_suffix(".nupkg.json"))
     finally:
         # Preserve owned native failure evidence too. The host retains these as opaque data.
         directories = (RID,) if args.skip_desktop else (RID, "desktop-acceptance")
