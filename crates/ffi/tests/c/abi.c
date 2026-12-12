@@ -1,0 +1,290 @@
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
+#ifdef __APPLE__
+#if __has_include(<CWindowManagement/window_management.h>)
+#include <CWindowManagement/window_management.h>
+#endif
+#endif
+#ifndef WINDOW_MANAGEMENT_ABI_VERSION
+#include "window_management.h"
+#endif
+#include <assert.h>
+#include <float.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static void check_canonical_filter(void) {
+    const uint8_t input[] = "{\"includedWindowIdentifiers\":[42,18446744073709551615],"
+                            "\"includedOwnerProcessIdentifiers\":[12,-9223372036854775808],"
+                            "\"excludedOwnerApplicationIdentifiers\":[\"\"]}";
+    const uint8_t canonical[] =
+        "{\"includedOwnerApplicationIdentifiers\":[],"
+        "\"includedOwnerProcessIdentifiers\":[-9223372036854775808,12],"
+        "\"includedWindowIdentifiers\":[42,18446744073709551615],"
+        "\"excludedOwnerApplicationIdentifiers\":[\"\"],\"excludedOwnerProcessIdentifiers\":[],"
+        "\"excludedWindowIdentifiers\":[]}";
+    WindowManagementJson *json = NULL;
+    WindowManagementWindowFilter *filter =
+        window_management_window_filter_compile(input, sizeof input - 1, &json);
+    assert(filter);
+    WindowManagementJsonView view = window_management_json_view(json);
+    assert(view.code == 0 && view.data && view.length == sizeof canonical - 1);
+    assert(memcmp(view.data, canonical, view.length) == 0);
+    window_management_json_destroy(json);
+    assert(window_management_window_filter_match_identity(filter, 7, 12) == 0);
+    assert(window_management_window_filter_match_identity(filter, 42, 12) == 3);
+    assert(window_management_window_filter_match_identity(filter, UINT64_MAX, INT64_MIN) == 3);
+    assert(window_management_window_filter_includes(filter, 42, 12, NULL, 0) == 1);
+    window_management_window_filter_destroy(filter);
+}
+
+static void check_windows_requests(void) {
+    const char *requests[] = {"{\"placement\":{\"kind\":\"fill\"},\"area\":\"full\"}",
+                              "{\"direction\":\"previous\",\"preservesRelativePosition\":false}"};
+    const WindowManagementWindowIdentity identity = {0};
+#ifdef _WIN32
+    const uint32_t expected = 2;  // No HWND may be accessed.
+#else
+    const uint32_t expected = 1;
+#endif
+    for (uint32_t kind = 0; kind < 2; ++kind) {
+        const uint8_t *data = (const uint8_t *)requests[kind];
+        const size_t length = strlen(requests[kind]);
+        WindowManagementDecodedValue value = {0};
+        WindowManagementJson *decoded = window_management_value_decode(kind + 2, data, length, &value);
+        assert(window_management_json_view(decoded).code == 0);
+        window_management_json_destroy(decoded);
+        WindowManagementQuery *json = window_management_windows_request(identity, kind, data, length, 1);
+        WindowManagementQuery *typed = window_management_windows_request_value(identity, kind, value, 1);
+        WindowManagementQueryView old_view = window_management_windows_query_view(json);
+        WindowManagementQueryView new_view = window_management_windows_query_view(typed);
+        assert(old_view.code == expected && new_view.code == expected);
+        assert(old_view.native_error == 0 && new_view.native_error == 0);
+        assert(old_view.count == 0 && new_view.count == 0);
+        window_management_windows_query_destroy(typed);
+        window_management_windows_query_destroy(json);
+    }
+}
+
+static void check_value_projection(void) {
+    const uint8_t input[] = "{\"kind\":\"point\",\"x\":-0.0,\"y\":5e-324}";
+    WindowManagementDecodedValue projected = {0};
+    projected.movement_request.direction = 99;
+    assert(!window_management_value_project(1, input, sizeof input - 1, &projected));
+    assert(projected.placement_request.display.kind == 2);
+    assert(signbit(projected.placement_request.display.x));
+    assert(projected.placement_request.display.y == nextafter(0, 1));
+    assert(projected.movement_request.direction == 0);
+
+    const uint8_t bad[] = "{\"kind\":\"point\",\"x\":1,\"x\":2,\"y\":0}";
+    WindowManagementJson *diagnostic =
+        window_management_value_project(1, bad, sizeof bad - 1, &projected);
+    WindowManagementJson *legacy =
+        window_management_value_decode(1, bad, sizeof bad - 1, NULL);
+    WindowManagementJsonView view = window_management_json_view(diagnostic);
+    WindowManagementJsonView expected = window_management_json_view(legacy);
+    assert(view.code == 1 && view.data && view.length == expected.length);
+    assert(memcmp(view.data, expected.data, view.length) == 0);
+    assert(signbit(projected.placement_request.display.x));
+    window_management_json_destroy(diagnostic);
+    window_management_json_destroy(legacy);
+
+    diagnostic = window_management_value_project(1, input, sizeof input - 1, NULL);
+    assert(diagnostic && window_management_json_view(diagnostic).code == 1);
+    window_management_json_destroy(diagnostic);
+}
+
+int main(void) {
+    check_canonical_filter();
+    check_windows_requests();
+    check_value_projection();
+    const char *filter_json = "{\"includedOwnerApplicationIdentifiers\":[\"\"],"
+                              "\"includedWindowIdentifiers\":[18446744073709551615]}";
+    WindowManagementJson *filter_json_owner = NULL;
+    WindowManagementWindowFilter *filter = window_management_window_filter_compile(
+        (const uint8_t *)filter_json, strlen(filter_json), &filter_json_owner);
+    assert(filter);
+    WindowManagementJsonView filter_view = window_management_json_view(filter_json_owner);
+    assert(filter_view.code == 0 && filter_view.data && filter_view.length);
+    window_management_json_destroy(filter_json_owner);
+    assert(window_management_window_filter_match_identity(filter, UINT64_MAX, 12) == 3);
+    assert(window_management_window_filter_match_identity(filter, 1, 12) == 0);
+    assert(window_management_window_filter_match_identity(NULL, 1, 12) == 2);
+    assert(window_management_window_filter_includes(filter, UINT64_MAX, 12, (const uint8_t *)"",
+                                                    0) == 1);
+    assert(window_management_window_filter_includes(filter, UINT64_MAX, 12, NULL, 0) == 0);
+    const uint8_t invalid_utf8[] = {0xff};
+    assert(window_management_window_filter_includes(filter, UINT64_MAX, 12, invalid_utf8, 1) == 2);
+    assert(window_management_window_filter_includes(filter, UINT64_MAX, 12, NULL, 1) == 2);
+    window_management_window_filter_destroy(filter);
+    filter = window_management_window_filter_compile((const uint8_t *)"{}", 2, &filter_json_owner);
+    assert(window_management_window_filter_match_identity(filter, 1, 12) == 1);
+    window_management_window_filter_destroy(filter);
+    assert(window_management_json_view(filter_json_owner).code == 0);
+    window_management_json_destroy(filter_json_owner);
+    const uint8_t invalid_filter[] = "{\"unknown\":true}";
+    filter = window_management_window_filter_compile(invalid_filter, sizeof invalid_filter - 1,
+                                                     &filter_json_owner);
+    assert(!filter);
+    filter_view = window_management_json_view(filter_json_owner);
+    assert(filter_view.code == 1 && filter_view.data && filter_view.length);
+    assert(window_management_window_filter_includes(filter, 0, 0, NULL, 0) == 2);
+    window_management_json_destroy(filter_json_owner);
+    window_management_window_filter_destroy(NULL);
+    assert(window_management_rect_contains((WindowManagementRect){0, 0, 10, 10}, 0, 0) == 1);
+    assert(window_management_rect_contains((WindowManagementRect){0, 0, 10, 10}, 10, 0) == 0);
+    assert(window_management_abi_version() == WINDOW_MANAGEMENT_ABI_VERSION);
+    assert(sizeof(WindowManagementRect) == 32 && sizeof(WindowManagementDisplay) == 80);
+    assert(sizeof(WindowManagementPlacement) == 72 &&
+           sizeof(WindowManagementPlacementResult) == 80);
+    assert(sizeof(WindowManagementDisplayTarget) == 40 &&
+           sizeof(WindowManagementDisplayTargetResult) == 48);
+    assert(sizeof(WindowManagementPlacementRequest) == 128 &&
+           sizeof(WindowManagementMoveRequest) == 8);
+    assert(sizeof(WindowManagementJsonView) == 24);
+    assert(sizeof(WindowManagementWindowIdentity) == 16 &&
+           sizeof(WindowManagementWindowIdentityResult) == 24);
+    WindowManagementRect area = {0, 0, 100, 80};
+    WindowManagementPlacement grid = {
+        .kind = 1, .columns = 2, .rows = 1, .column = 1, .row = 0, .column_span = 1, .row_span = 1};
+    WindowManagementRectResult frame = window_management_placement(grid, area, 0);
+    assert(frame.code == 0 && frame.frame.x == 50 && frame.frame.width == 50 &&
+           frame.frame.height == 80);
+    WindowManagementPlacement centered = {.kind = 2, .width_ratio = INFINITY, .height_ratio = NAN};
+    WindowManagementPlacementResult normalized = window_management_placement_normalize(centered);
+    assert(normalized.code == 0 && normalized.value.width_ratio == 1 &&
+           normalized.value.height_ratio == 0);
+    WindowManagementDisplayTarget target = {.kind = 3, .identifier = UINT64_MAX};
+    assert(window_management_display_target_normalize(target).value.identifier == UINT64_MAX);
+    assert(window_management_inset_normalize(INFINITY) == 0);
+    WindowManagementDisplay display = {
+        .frame = area, .visible_frame = area, .identifier = 0, .has_identifier = 1, .is_main = 1};
+    WindowManagementPlacementRequest request = {
+        .placement = grid, .display = {.kind = 3, .identifier = 0}, .area = 0, .inset = 0};
+    frame = window_management_placement_resolve(request, area, &display, 1, 0);
+    assert(frame.code == 0 && frame.frame.x == 50);
+    request.display.identifier = 99;
+    assert(window_management_placement_resolve(request, area, &display, 1, 0).code == 2);
+    assert(window_management_placement_resolve(request, area, &display, 1, 1).code == 0);
+    WindowManagementJson *encoded = window_management_placement_request_json(request);
+    WindowManagementJsonView encoded_view = window_management_json_view(encoded);
+    assert(encoded_view.code == 0 && encoded_view.data && encoded_view.length);
+    size_t encoded_length = encoded_view.length;
+    uint8_t *copy = malloc(encoded_length);
+    assert(copy);
+    memcpy(copy, encoded_view.data, encoded_length);
+    window_management_json_destroy(encoded);
+    WindowManagementJson *canonical = window_management_value_json(2, copy, encoded_length);
+    WindowManagementJsonView canonical_view = window_management_json_view(canonical);
+    assert(canonical_view.code == 0 && canonical_view.length == encoded_length);
+    assert(memcmp(canonical_view.data, copy, encoded_length) == 0);
+    window_management_json_destroy(canonical);
+    WindowManagementDecodedValue decoded;
+    canonical = window_management_value_decode(2, copy, encoded_length, &decoded);
+    canonical_view = window_management_json_view(canonical);
+    assert(canonical_view.code == 0 && canonical_view.length == encoded_length);
+    assert(memcmp(canonical_view.data, copy, encoded_length) == 0);
+    assert(decoded.placement_request.placement.column == 1 &&
+           decoded.placement_request.display.identifier == 99 &&
+           decoded.movement_request.preserves_relative_position == 0);
+    window_management_json_destroy(canonical);
+    free(copy);
+    WindowManagementMoveRequest move = {.direction = 0, .preserves_relative_position = 1};
+    assert(window_management_movement_resolve(move, area, NULL, 0, 1).code == 2);
+    assert(window_management_movement_resolve(move, area, &display, SIZE_MAX, 1).code == 1);
+    assert(sizeof(WindowManagementMovementPlanResult) == 40);
+    WindowManagementRect reversed = {60, 60, -20, -20};
+    WindowManagementMovementPlanResult plan =
+        window_management_movement_plan(move, reversed, &display, 1, 0);
+    assert(plan.code == 0 && plan.requires_frame_write == 0 && plan.frame.x == 40 &&
+           plan.frame.y == 40 && plan.frame.width == 20 && plan.frame.height == 20);
+    frame = window_management_movement_resolve(move, reversed, &display, 1, 0);
+    assert(frame.code == 0 && frame.frame.x == plan.frame.x && frame.frame.y == plan.frame.y &&
+           frame.frame.width == plan.frame.width && frame.frame.height == plan.frame.height);
+    WindowManagementDisplay gap_displays[] = {
+        {.frame = {100, -100, 300, 300}, .visible_frame = {100, -80, 300, 280}},
+        {.frame = {-400, -100, 200, 300}, .visible_frame = {-400, -100, 200, 300}},
+    };
+    WindowManagementRect spanning = {-250, -50, 450, 100};
+    assert(window_management_display_select(gap_displays, 2, 1, spanning, 0, 0, 0, 0, 0) == 0);
+    WindowManagementPlacementRequest fill_current = {.placement = {.kind = 0},
+                                                     .display = {.kind = 1}};
+    frame = window_management_placement_resolve(fill_current, spanning, gap_displays, 2, 0);
+    assert(frame.code == 0 && frame.frame.x == 100 && frame.frame.y == -80 &&
+           frame.frame.height == 280);
+    move.preserves_relative_position = 0;
+    frame = window_management_movement_resolve(move, spanning, gap_displays, 2, 0);
+    assert(frame.code == 0 && frame.frame.x == -400 && frame.frame.y == 0 &&
+           frame.frame.width == 200);
+    assert(window_management_display_index_containing_point(gap_displays, 2, 100, 0) == 1);
+    assert(window_management_display_index_containing_point(gap_displays, 2, -25, 0) == -1);
+    assert(window_management_display_index_containing_point(NULL, 0, 100, 0) == -1);
+    assert(window_management_display_index_containing_point(NULL, 2, 100, 0) == -1);
+    WindowManagementPlacementRequest missing_display = fill_current;
+    missing_display.display = (WindowManagementDisplayTarget){.kind = 3, .identifier = 99};
+    assert(window_management_placement_resolve(missing_display, spanning, gap_displays, 2, 0).code == 2);
+    frame = window_management_placement_resolve(missing_display, spanning, gap_displays, 2, 1);
+    assert(frame.code == 0 && frame.frame.x == -400 && frame.frame.y == -100 &&
+           frame.frame.width == 200 && frame.frame.height == 300);
+    const WindowManagementDisplay coincident[] = {
+        {.frame = {0, 0, 100, 100}, .identifier = 1, .has_identifier = 1},
+        {.frame = {-0.0, -0.0, 100, 100}, .identifier = 9, .has_identifier = 1},
+    };
+    assert(window_management_display_select(coincident, 2, 2, area, 10, 10, 0, 0, 0) == 0);
+    const double smallest = DBL_TRUE_MIN;
+    frame = window_management_placement(fill_current.placement,
+                                        (WindowManagementRect){0, 0, 3 * smallest, 7 * smallest}, 1);
+    assert(frame.code == 0 && frame.frame.x == 2 * smallest && frame.frame.y == 2 * smallest &&
+           frame.frame.width == 0 && frame.frame.height == 4 * smallest);
+    WindowManagementDisplay precision_displays[] = {
+        {.frame = {0, 0, 100, 100}, .visible_frame = {0, 0, 100, 100}},
+        {.frame = {200, 0, 100, 100}, .visible_frame = {200, 0, 100, 100}},
+    };
+    WindowManagementRect tiny = {1, 1, DBL_TRUE_MIN, DBL_TRUE_MIN};
+    assert(window_management_display_select(precision_displays, 2, 1, tiny, 0, 0, 0, 0, 0) == 0);
+    frame = window_management_placement_resolve(fill_current, tiny, precision_displays, 2, 0);
+    assert(frame.code == 0 && frame.frame.x == 0 && frame.frame.width == 100);
+    frame = window_management_movement_resolve(move, tiny, precision_displays, 2, 0);
+    assert(frame.code == 0 && frame.frame.x == 250 && frame.frame.y == 50 &&
+           frame.frame.width == tiny.width && frame.frame.height == tiny.height);
+    const char *json = "{\"placement\":{\"kind\":\"fill\"}}";
+    const char *bad = "{\"placement\":{\"kind\":\"fill\",\"extra\":0}}";
+    WindowManagementJson *owner =
+        window_management_value_decode(2, (const uint8_t *)bad, strlen(bad), &decoded);
+    assert(window_management_json_view(owner).code == 1);
+    assert(decoded.placement_request.display.identifier == 99);
+    window_management_json_destroy(owner);
+    owner = window_management_value_json(99, (const uint8_t *)json, strlen(json));
+    assert(window_management_json_view(owner).code == 1);
+    window_management_json_destroy(owner);
+    assert(window_management_json_view(NULL).code == 1);
+    window_management_json_destroy(NULL);
+    assert(window_management_windows_query_view(NULL).code == 2);
+    window_management_windows_query_destroy(NULL);
+    WindowManagementQuery *hit =
+        window_management_windows_query(4, (WindowManagementWindowIdentity){0}, NAN, 0);
+    assert(hit);
+    WindowManagementQueryView hit_view = window_management_windows_query_view(hit);
+#ifdef _WIN32
+    assert(hit_view.code == 0 && hit_view.count == 0);
+#else
+    assert(hit_view.code == 1 && hit_view.count == 0);
+#endif
+    WindowManagementWindowView missing = window_management_windows_query_window(hit, 0);
+    assert(missing.identity.handle == 0 && missing.identity.process == 0 && missing.identity.thread == 0);
+    assert(missing.title == NULL && missing.title_length == 0 && missing.minimized == 0 && missing.maximized == 0);
+    window_management_windows_query_destroy(hit);
+#ifndef _WIN32
+    WindowManagementWindowIdentityResult identity = window_management_windows_foreground_identity();
+    assert(identity.code == 1 && identity.native_error == 0 && identity.identity.handle == 0 &&
+           identity.identity.process == 0 && identity.identity.thread == 0);
+    WindowManagementQuery *query = window_management_windows_displays();
+    assert(window_management_windows_query_view(query).code == 1);
+    window_management_windows_query_destroy(query);
+#endif
+    puts("WindowManagement C ABI passed filters, geometry, and native result views.");
+    return 0;
+}
