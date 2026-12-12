@@ -28,7 +28,7 @@ internal struct NativeDisplay
 internal static unsafe partial class Native
 {
     private const string Library = "window_management_ffi";
-    internal static void EnsureAbi() { if (Version() != 6) throw new InvalidOperationException("Unsupported native window ABI."); }
+    internal static void EnsureAbi() { if (Version() != 7) throw new InvalidOperationException("Unsupported native window ABI."); }
     [DllImport(Library, EntryPoint = "window_management_abi_version")] private static extern uint Version();
     [DllImport(Library, EntryPoint = "window_management_rect_normalize")] internal static extern Rect Normalize(Rect value);
     [DllImport(Library, EntryPoint = "window_management_rect_contains")] internal static extern uint Contains(Rect value, double x, double y);
@@ -47,6 +47,8 @@ internal static unsafe partial class Native
     internal static extern long IndexContainingPoint(NativeDisplay* displays, nuint count, double x, double y);
     [DllImport(Library, EntryPoint = "window_management_windows_foreground_identity")] internal static extern WindowIdentityResult ForegroundIdentity();
     [DllImport(Library, EntryPoint = "window_management_windows_query")] internal static extern QueryHandle Query(uint kind, WindowIdentity identity, double x, double y);
+    [DllImport(Library, EntryPoint = "window_management_windows_hit_test")] internal static extern QueryHandle HitTest(double x, double y, nint filter);
+    [DllImport(Library, EntryPoint = "window_management_windows_hit_test")] internal static extern QueryHandle HitTest(double x, double y, WindowFilterHandle filter);
     [DllImport(Library, EntryPoint = "window_management_windows_displays")] internal static extern QueryHandle Displays();
     [DllImport(Library, EntryPoint = "window_management_windows_command")] internal static extern QueryHandle Command(WindowIdentity identity, uint operation, Rect frame);
     [DllImport(Library, EntryPoint = "window_management_windows_query_view")] internal static extern QueryView View(QueryHandle query);

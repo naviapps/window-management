@@ -1,6 +1,8 @@
 use crate::coordinates::{frame_coordinate, hit_coordinate};
 use std::ptr::{null, null_mut};
-use window_management::{Display, MoveRequest, MovementPlan, PlacementRequest, Rect};
+use window_management::{
+    Display, MoveRequest, MovementPlan, PlacementRequest, Rect, SnapshotFilter,
+};
 use windows_sys::Win32::{
     Foundation::*,
     Graphics::{Dwm::*, Gdi::*},
@@ -125,14 +127,6 @@ fn read_frame(hwnd: HWND, identity: WindowIdentity) -> Result<Rect, Error> {
 }
 
 fn snapshot(hwnd: HWND, expected: Option<WindowIdentity>) -> Result<WindowSnapshot, Error> {
-    snapshot_at(hwnd, expected, None)?.ok_or(Error::Unavailable)
-}
-
-fn snapshot_at(
-    hwnd: HWND,
-    expected: Option<WindowIdentity>,
-    point: Option<(f64, f64)>,
-) -> Result<Option<WindowSnapshot>, Error> {
     let identity = match expected {
         Some(expected) => {
             verify_identity(hwnd, expected)?;
@@ -140,12 +134,27 @@ fn snapshot_at(
         }
         None => identity(hwnd)?,
     };
+    snapshot_metadata(hwnd, identity, read_frame(hwnd, identity)?)
+}
+
+fn physical_point(x: f64, y: f64) -> Option<POINT> {
+    Some(POINT {
+        x: hit_coordinate(x)?,
+        y: hit_coordinate(y)?,
+    })
+}
+
+fn point_snapshot(
+    hwnd: HWND,
+    identity: WindowIdentity,
+    point: POINT,
+) -> Result<Option<WindowSnapshot>, Error> {
     let frame = read_frame(hwnd, identity)?;
-    if point.is_some_and(|(x, y)| !frame.contains(x, y) || unsafe { IsIconic(hwnd) } != 0) {
+    if !frame.contains(f64::from(point.x), f64::from(point.y)) || unsafe { IsIconic(hwnd) } != 0 {
         return Ok(None);
     }
     let result = snapshot_metadata(hwnd, identity, frame)?;
-    Ok((point.is_none() || !result.minimized).then_some(result))
+    Ok((!result.minimized).then_some(result))
 }
 
 fn snapshot_metadata(
@@ -176,24 +185,63 @@ pub fn windows() -> Result<Vec<WindowSnapshot>, Error> {
 /// Enumerate non-minimized visible top-level windows whose bounds contain a physical point.
 /// Results retain native z order. Bounds do not model a window's input region.
 pub fn windows_at(x: f64, y: f64) -> Result<Vec<WindowSnapshot>, Error> {
-    let (Some(x), Some(y)) = (hit_coordinate(x), hit_coordinate(y)) else {
+    let Some(point) = physical_point(x, y) else {
         return Ok(Vec::new());
     };
-    enumerate_windows(Some((f64::from(x), f64::from(y))))
+    enumerate_windows(Some(point))
 }
 
-fn enumerate_windows(point: Option<(f64, f64)>) -> Result<Vec<WindowSnapshot>, Error> {
-    struct Enumeration {
-        point: Option<(f64, f64)>,
-        windows: Vec<WindowSnapshot>,
+/// Capture the first visible, non-minimized window whose bounds contain a physical
+/// point and whose native IDs match the filter. No application identifier is supplied.
+/// Invalid points and absent matches return `None`.
+pub fn hit_test(
+    x: f64,
+    y: f64,
+    filter: Option<&SnapshotFilter>,
+) -> Result<Option<WindowSnapshot>, Error> {
+    let Some(point) = physical_point(x, y) else {
+        return Ok(None);
+    };
+    let mut hit = None;
+    visit_windows(|hwnd| {
+        if let Ok(identity) = identity(hwnd)
+            && filter.is_none_or(|filter| {
+                filter.includes(identity.handle, i64::from(identity.process), None)
+            })
+            && let Ok(Some(value)) = point_snapshot(hwnd, identity, point)
+        {
+            hit = Some(value);
+            return false;
+        }
+        true
+    })?;
+    Ok(hit)
+}
+
+fn enumerate_windows(point: Option<POINT>) -> Result<Vec<WindowSnapshot>, Error> {
+    let mut windows = Vec::new();
+    visit_windows(|hwnd| {
+        let value = match point {
+            Some(point) => {
+                identity(hwnd).and_then(|identity| point_snapshot(hwnd, identity, point))
+            }
+            None => snapshot(hwnd, None).map(Some),
+        };
+        if let Ok(Some(value)) = value {
+            windows.push(value);
+        }
+        true
+    })?;
+    Ok(windows)
+}
+
+fn visit_windows<V: FnMut(HWND) -> bool>(visit: V) -> Result<(), Error> {
+    struct Enumeration<V> {
+        visit: V,
+        stopped: bool,
     }
 
-    let _dpi = DpiContext::enter()?;
-    let mut state = Enumeration {
-        point,
-        windows: Vec::new(),
-    };
-    unsafe extern "system" fn collect(hwnd: HWND, data: LPARAM) -> i32 {
+    unsafe extern "system" fn collect<V: FnMut(HWND) -> bool>(hwnd: HWND, data: LPARAM) -> i32 {
         let mut cloaked = 0_u32;
         let cloak_known = unsafe {
             DwmGetWindowAttribute(
@@ -207,17 +255,24 @@ fn enumerate_windows(point: Option<(f64, f64)>) -> Result<Vec<WindowSnapshot>, E
             && unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32 & WS_EX_TOOLWINDOW == 0
             && !(cloak_known && cloaked != 0)
         {
-            let state = unsafe { &mut *(data as *mut Enumeration) };
-            if let Ok(Some(value)) = snapshot_at(hwnd, None, state.point) {
-                state.windows.push(value);
-            }
+            let state = unsafe { &mut *(data as *mut Enumeration<V>) };
+            state.stopped = !(state.visit)(hwnd);
+            return i32::from(!state.stopped);
         }
         1
     }
-    if unsafe { EnumWindows(Some(collect), &mut state as *mut _ as LPARAM) } == 0 {
+    let _dpi = DpiContext::enter()?;
+    let mut state = Enumeration {
+        visit,
+        stopped: false,
+    };
+    // EnumWindows returns zero both after a stopped callback and on failure.
+    if unsafe { EnumWindows(Some(collect::<V>), &mut state as *mut _ as LPARAM) } == 0
+        && !state.stopped
+    {
         return Err(native_error());
     }
-    Ok(state.windows)
+    Ok(())
 }
 /// Query a known window only while its captured PID/thread match before and after sampling.
 pub fn window(value: WindowIdentity) -> Result<WindowSnapshot, Error> {
@@ -247,10 +302,7 @@ pub fn foreground_window() -> Result<WindowSnapshot, Error> {
 /// Fractional coordinates sample the pixel containing the point, including at negative origins.
 pub fn window_at(x: f64, y: f64) -> Result<WindowSnapshot, Error> {
     let _dpi = DpiContext::enter()?;
-    let point = POINT {
-        x: hit_coordinate(x).ok_or(Error::InvalidInput)?,
-        y: hit_coordinate(y).ok_or(Error::InvalidInput)?,
-    };
+    let point = physical_point(x, y).ok_or(Error::InvalidInput)?;
     let hwnd = unsafe { WindowFromPoint(point) };
     if hwnd.is_null() {
         return Err(Error::Unavailable);

@@ -39,7 +39,7 @@ public sealed record WindowHitTestResult
     }
 
     internal static WindowHitTestResult FirstMatch(
-        Func<int> readCount, Func<int, IEnumerable<WindowSnapshot>> matchingWindows)
+        Func<int> readCount, Func<int, WindowSnapshot?> select)
     {
         int count;
         try
@@ -52,7 +52,7 @@ public sealed record WindowHitTestResult
             return Miss(WindowHitTestMissReason.SourceUnavailable);
         }
 
-        var snapshot = matchingWindows(count).FirstOrDefault();
+        var snapshot = select(count);
         return snapshot is null ? Miss(WindowHitTestMissReason.NoMatchingWindowAtPoint) : Hit(snapshot);
     }
 }

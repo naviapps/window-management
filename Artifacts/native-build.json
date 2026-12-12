@@ -1,6 +1,6 @@
 {
   "abiProbeArchitecture": "arm64",
-  "abiVersion": 6,
+  "abiVersion": 7,
   "architectures": [
     "arm64",
     "x86_64"
@@ -1597,6 +1597,7 @@
     "_window_management_windows_command",
     "_window_management_windows_displays",
     "_window_management_windows_foreground_identity",
+    "_window_management_windows_hit_test",
     "_window_management_windows_query",
     "_window_management_windows_query_destroy",
     "_window_management_windows_query_view",
@@ -1656,13 +1657,13 @@
     "crates/core/src/requests.rs": "ed4503d103a17cc5fc6456eb9b0d395f7203495c4f6d241d3d49635aaf26ca16",
     "crates/core/src/snapshots.rs": "63c1725d081fbad7a392f8439f6a8379dad4272e443c2a199992a8641ab7d14d",
     "crates/ffi/Cargo.toml": "00cd20ad0b011158e9ee87f11b83e98c329ef9803822ed87ea8e76c37dbb372e",
-    "crates/ffi/include/window_management.h": "0fa7d92af65906b6e502bc07ab33c72935ee943eafa8c526e3ca2c9aa6458eaf",
+    "crates/ffi/include/window_management.h": "c5b0f91c9413d240ac1021ce706c4ac345ab84536a113e9a45681d8e6cb39971",
     "crates/ffi/module.modulemap": "e9e64da17b6b1f007923b57fbcb89b87be4b9bbdc94aa98e25065914c3effe8f",
-    "crates/ffi/src/lib.rs": "b46f350652b85b1b15995d1ea39f17490a86eb3f6bb9e38a508266054faf817b",
-    "crates/ffi/src/snapshots.rs": "59f0e2edaf22a91d70e36eb438b1aa5e43003f12c47fa6b930dd50bab1ee7655",
+    "crates/ffi/src/lib.rs": "14e79961b4d94d343fd877cada40620eb13f4b62e7683f64b919b82c1fbc885b",
+    "crates/ffi/src/snapshots.rs": "3a14debfff87d7fb291b49d65093b96b2e4b05644082c084bb83c566b71c5a85",
     "crates/ffi/src/values.rs": "feeb70495da9fa3239311070ac17006630053a116175cb22f47887ec04094661",
-    "crates/ffi/src/windows.rs": "6b84fdc80f529e64873ca1edb5612a1355d1b5eb2a3637ccbc4a13efec9e32ef",
-    "crates/windows/Cargo.toml": "2e862e3106e8774b25748ae2553f288db6e0a7b35fbcac29de0844979d2f1843",
+    "crates/ffi/src/windows.rs": "6710dac80d1cbb2ce4df5d1d40b659339782cacf42606ef486604bbfb16bd58b",
+    "crates/windows/Cargo.toml": "2353165be7427c99582ca281cb813933694d607b60705ce8347f2e5600f13c71",
     "rust-toolchain.toml": "6b1cf8341d9a08d76c6deb1e9df90a0b208d0ef0d00ee05e0173e9cd4f0f425d",
     "sdk-tooling.toml#native": "be0dc7c65433a93ea3d335931363f6f2dc7efa3bdcd7592f21bde2cb6e249a74"
   },
@@ -1673,12 +1674,12 @@
     "Artifacts/CWindowManagement.xcframework/macos-arm64_x86_64/CWindowManagement.framework/Headers": "036ae9446c4f0c59046671d1d96e2de4f606b340d8a5c1927b2d51bc293e0365",
     "Artifacts/CWindowManagement.xcframework/macos-arm64_x86_64/CWindowManagement.framework/Modules": "278b6b2d8f8418e2e4877a67a109b6e3865174e4fa7405870a643e95cbc2f783",
     "Artifacts/CWindowManagement.xcframework/macos-arm64_x86_64/CWindowManagement.framework/Resources": "c213ee8e9c523538d862da3e5716b64bf090f6a1be08914954ae33cfbda7dbb2",
-    "Artifacts/CWindowManagement.xcframework/macos-arm64_x86_64/CWindowManagement.framework/Versions/A/CWindowManagement": "39e0188df6bc412c9a1b06ee2c8ad1f9ae8d33284936f06213a2fc69fd761c81",
-    "Artifacts/CWindowManagement.xcframework/macos-arm64_x86_64/CWindowManagement.framework/Versions/A/Headers/window_management.h": "0fa7d92af65906b6e502bc07ab33c72935ee943eafa8c526e3ca2c9aa6458eaf",
+    "Artifacts/CWindowManagement.xcframework/macos-arm64_x86_64/CWindowManagement.framework/Versions/A/CWindowManagement": "30a32fce0c89cdedb235f65fc57076b9c15900ff00ce2309a29e0febe2068e36",
+    "Artifacts/CWindowManagement.xcframework/macos-arm64_x86_64/CWindowManagement.framework/Versions/A/Headers/window_management.h": "c5b0f91c9413d240ac1021ce706c4ac345ab84536a113e9a45681d8e6cb39971",
     "Artifacts/CWindowManagement.xcframework/macos-arm64_x86_64/CWindowManagement.framework/Versions/A/Modules/module.modulemap": "e9e64da17b6b1f007923b57fbcb89b87be4b9bbdc94aa98e25065914c3effe8f",
     "Artifacts/CWindowManagement.xcframework/macos-arm64_x86_64/CWindowManagement.framework/Versions/A/Resources/Info.plist": "135546d1e47c03050007a8692507e8d2a0273fa0cdcfb4745f8f4c0e58b65dd0",
     "Artifacts/CWindowManagement.xcframework/macos-arm64_x86_64/CWindowManagement.framework/Versions/A/Resources/ThirdPartyNotices.txt": "5cffb5e295e1f2a0a6840230de8278a4a58d6f7e89152bc54c3212417c6e1361",
-    "Artifacts/CWindowManagement.xcframework/macos-arm64_x86_64/CWindowManagement.framework/Versions/A/_CodeSignature/CodeResources": "c72a6bdeba9630838e592930f6b58412b7a1c56b770ec1c0635cfc4ba6401de5",
+    "Artifacts/CWindowManagement.xcframework/macos-arm64_x86_64/CWindowManagement.framework/Versions/A/_CodeSignature/CodeResources": "7fe89601bdbe8ceadd1b36264eb4e69f2c2ca73e2dec670b890e47828845238e",
     "Artifacts/CWindowManagement.xcframework/macos-arm64_x86_64/CWindowManagement.framework/Versions/Current": "ee26006c07174064a7bed9b283a8b016d74a295e05c4e23a1846538d69b23c5f"
   },
   "productionSources": [

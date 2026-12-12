@@ -57,6 +57,8 @@ public sealed class WindowSnapshotFilter : IDisposable
     private bool IncludesIdentity(WindowIdentity identity, string? applicationIdentifier) =>
         Native.FilterIncludes(owner, identity.Handle, identity.ProcessId, applicationIdentifier);
 
+    internal QueryHandle HitTest(double x, double y) => Native.HitTest(x, y, owner);
+
     internal bool IncludesCandidate(WindowIdentity identity, Func<WindowIdentity, string?>? resolveApplicationIdentifier)
     {
         if (resolveApplicationIdentifier is null) return IncludesIdentity(identity, null);

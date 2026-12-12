@@ -67,7 +67,7 @@ declared minimum.
 
 ### C
 
-The native ABI is 6. Keep headers and native libraries from the same SDK build.
+The native ABI is 7. Keep headers and native libraries from the same SDK build.
 
 Compile a snapshot filter with `window_management_window_filter_compile`.
 The separate JSON result contains the canonical filter or a diagnostic.
@@ -167,11 +167,12 @@ frame and monitor bounds. Title and state are sampled when returning the result.
 
 `WindowsDesktop.HitTest(x, y, filter)` selects the first visible, non-minimized
 top-level window whose bounds contain the point and match the optional filter.
-Native enumeration order breaks overlaps. The same application-identifier resolver
-overload as `GetWindows` resolves only candidates that pass geometry and numeric
-conditions. The managed binding projects only the matching snapshot and decodes
-its title once. A failed enumeration returns `SourceUnavailable`; no matching bounds
-or an invalid point returns `NoMatchingWindowAtPoint`. These are values in
+The native search filters by window and process IDs and stops at its first stable
+match. This overload has no application identifiers. The resolver overload samples
+eligible windows in a native query, then calls the resolver only for numeric matches
+until one matches the application conditions. A failed enumeration returns
+`SourceUnavailable`. No matching bounds or an invalid point returns
+`NoMatchingWindowAtPoint`. These are values in
 `WindowHitTestResult.MissReason`. A hit provides the captured `Snapshot`.
 `GetWindowAt(x, y)` returns the root of the Win32 input hit at the requested pixel.
 

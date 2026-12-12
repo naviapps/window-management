@@ -65,8 +65,17 @@ public static unsafe class WindowsDesktop
     /// <summary>Find the topmost visible, non-minimized window with bounds containing the physical
     /// virtual-desktop point. Uses the containing pixel and native enumeration order. Tool windows
     /// and DWM-cloaked windows are excluded. Input-region transparency does not affect this query.</summary>
-    public static WindowHitTestResult HitTest(double x, double y, WindowSnapshotFilter? filter = null) =>
-        FindHit(x, y, filter, null);
+    /// <param name="x">Physical virtual-desktop X coordinate.</param>
+    /// <param name="y">Physical virtual-desktop Y coordinate.</param>
+    /// <param name="filter">An optional, live window filter. Application identifiers are unavailable.</param>
+    public static WindowHitTestResult HitTest(double x, double y, WindowSnapshotFilter? filter = null)
+    {
+        CheckPlatform();
+        using var query = filter?.HitTest(x, y) ?? Native.HitTest(x, y, nint.Zero);
+        return WindowHitTestResult.FirstMatch(
+            () => WindowCount(query),
+            count => count == 0 ? null : ReadWindow(Native.Window(query, 0)));
+    }
 
     /// <summary>Find the topmost matching window by bounds. Resolve application metadata only for
     /// candidates that contain the point and pass numeric filter conditions, stopping at the first hit.
@@ -77,17 +86,11 @@ public static unsafe class WindowsDesktop
     {
         ArgumentNullException.ThrowIfNull(filter);
         ArgumentNullException.ThrowIfNull(resolveOwnerApplicationIdentifier);
-        return FindHit(x, y, filter, resolveOwnerApplicationIdentifier);
-    }
-
-    private static WindowHitTestResult FindHit(
-        double x, double y, WindowSnapshotFilter? filter, Func<WindowIdentity, string?>? resolveOwnerApplicationIdentifier)
-    {
         CheckPlatform();
         using var query = Native.Query(4, default, x, y);
         return WindowHitTestResult.FirstMatch(
             () => WindowCount(query),
-            count => MatchingWindows(query, count, filter, resolveOwnerApplicationIdentifier));
+            count => MatchingWindows(query, count, filter, resolveOwnerApplicationIdentifier).FirstOrDefault());
     }
 
     private static IEnumerable<WindowSnapshot> MatchingWindows(

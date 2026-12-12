@@ -2,7 +2,7 @@ use super::values::Json;
 use window_management::{SnapshotFilter, SnapshotIdentityMatch};
 
 /// Immutable selection, safe to query concurrently while its owner remains live.
-pub struct WindowFilter(SnapshotFilter);
+pub struct WindowFilter(pub(super) SnapshotFilter);
 
 /// Compile original JSON in one pass. The JSON slot receives a separately owned
 /// canonical result (code 0) or diagnostic (code 1). The compiled filter is null

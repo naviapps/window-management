@@ -25,7 +25,9 @@ if (!savedFilter.Includes(snapshot, "caf\u00e9") || savedFilter.Includes(snapsho
 if (WindowHitTestResult.Hit(snapshot).Snapshot != snapshot ||
     WindowHitTestResult.Miss(WindowHitTestMissReason.NoMatchingWindowAtPoint).Snapshot is not null)
     throw new InvalidOperationException("Packaged point-query result projection failed.");
-if (OperatingSystem.IsWindows() && WindowsDesktop.HitTest(double.NaN, 0).MissReason != WindowHitTestMissReason.NoMatchingWindowAtPoint)
+if (OperatingSystem.IsWindows() &&
+    (WindowsDesktop.HitTest(double.NaN, 0).MissReason != WindowHitTestMissReason.NoMatchingWindowAtPoint ||
+     WindowsDesktop.HitTest(double.NaN, 0, filter).MissReason != WindowHitTestMissReason.NoMatchingWindowAtPoint))
     throw new InvalidOperationException("Packaged native point-query did not return a typed miss.");
 var frame = Geometry.Frame(WindowPlacement.Grid(2, 1, 1, 0), new Rect(0, 0, 1200, 800), 4);
 if (frame != new Rect(600, 4, 596, 792)) throw new InvalidOperationException("Packaged native geometry failed.");

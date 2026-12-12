@@ -119,7 +119,16 @@ int main(void) {
     const uint8_t invalid_utf8[] = {0xff};
     assert(window_management_window_filter_includes(filter, UINT64_MAX, 12, invalid_utf8, 1) == 2);
     assert(window_management_window_filter_includes(filter, UINT64_MAX, 12, NULL, 1) == 2);
+    WindowManagementQuery *filtered_hit = window_management_windows_hit_test(NAN, 0, filter);
+    assert(filtered_hit);
     window_management_window_filter_destroy(filter);
+    WindowManagementQueryView filtered_view = window_management_windows_query_view(filtered_hit);
+#ifdef _WIN32
+    assert(filtered_view.code == 0 && filtered_view.count == 0);
+#else
+    assert(filtered_view.code == 1 && filtered_view.count == 0);
+#endif
+    window_management_windows_query_destroy(filtered_hit);
     filter = window_management_window_filter_compile((const uint8_t *)"{}", 2, &filter_json_owner);
     assert(window_management_window_filter_match_identity(filter, 1, 12) == 1);
     window_management_window_filter_destroy(filter);

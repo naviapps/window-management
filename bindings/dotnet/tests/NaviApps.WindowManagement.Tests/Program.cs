@@ -27,6 +27,17 @@ Equal(restoredSnapshot.Identity, editedSnapshot.Identity);
 Equal(true, editedSnapshot.Contains(200, 200));
 var front = snapshot with { Identity = new(43, 12, 13) };
 var back = snapshot with { Identity = new(44, 12, 13) };
+using (var filter = new WindowSnapshotFilter(excludedWindowIdentifiers: [front.Identity.Handle]))
+using (var unfilteredHit = Native.HitTest(double.NaN, 0, nint.Zero))
+using (var filteredHit = filter.HitTest(double.NaN, 0))
+{
+    foreach (var query in new[] { unfilteredHit, filteredHit })
+    {
+        var view = Native.View(query);
+        Equal(OperatingSystem.IsWindows() ? 0u : 1u, view.Code);
+        Equal((nuint)0, view.Count);
+    }
+}
 static IEnumerable<WindowSnapshot> Matching(
     IReadOnlyList<WindowSnapshot> candidates, int count, WindowSnapshotFilter? filter,
     Func<WindowIdentity, string?>? resolver = null, Action<int>? onProjection = null) =>
@@ -40,7 +51,7 @@ static IEnumerable<WindowSnapshot> Matching(
 static WindowHitTestResult ChooseHit(
     IReadOnlyList<WindowSnapshot> candidates, WindowSnapshotFilter? filter = null,
     Func<WindowIdentity, string?>? resolver = null, Action<int>? onProjection = null) =>
-    WindowHitTestResult.FirstMatch(() => candidates.Count, count => Matching(candidates, count, filter, resolver, onProjection));
+    WindowHitTestResult.FirstMatch(() => candidates.Count, count => Matching(candidates, count, filter, resolver, onProjection).FirstOrDefault());
 var projected = new List<int>();
 Equal(WindowHitTestResult.Hit(front), ChooseHit([front, back], onProjection: projected.Add));
 Equal(true, projected.SequenceEqual([0]));

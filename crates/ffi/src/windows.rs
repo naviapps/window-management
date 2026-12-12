@@ -1,4 +1,5 @@
 //! Windows desktop results with explicit unsupported status for other operating systems.
+use super::snapshots::WindowFilter;
 use super::values::DecodedValue;
 use std::ptr::null;
 use window_management::{Display, Rect};
@@ -230,6 +231,34 @@ pub extern "C" fn window_management_windows_query(
     #[cfg(not(windows))]
     let result = {
         let _ = (kind, identity, x, y);
+        Query::failed(1, 0)
+    };
+    result.into_owned()
+}
+/// Capture the first matching visible, non-minimized window in native z order.
+/// Success contains zero or one window. A null filter accepts any identity. A
+/// nonnull filter uses native IDs and a missing application identifier.
+///
+/// # Safety
+/// The filter must be null or immutable and live during the call. The returned
+/// query does not retain the filter and must be destroyed exactly once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn window_management_windows_hit_test(
+    x: f64,
+    y: f64,
+    filter: *const WindowFilter,
+) -> *mut Query {
+    #[cfg(windows)]
+    let result = {
+        let filter = unsafe { filter.as_ref() }.map(|filter| &filter.0);
+        Query::result(
+            window_management_windows::hit_test(x, y, filter)
+                .map(|hit| hit.map_or(QueryPayload::Empty, QueryPayload::Window)),
+        )
+    };
+    #[cfg(not(windows))]
+    let result = {
+        let _ = (x, y, filter);
         Query::failed(1, 0)
     };
     result.into_owned()

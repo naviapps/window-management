@@ -7,7 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define WINDOW_MANAGEMENT_ABI_VERSION 6u
+#define WINDOW_MANAGEMENT_ABI_VERSION 7u
 
 // Immutable owned JSON or UTF-8 diagnostic text. Views borrow this owner.
 typedef struct WindowManagementJson WindowManagementJson;
@@ -356,6 +356,17 @@ WindowManagementQuery *window_management_windows_query(uint32_t kind,
                                                        WindowManagementWindowIdentity identity,
                                                        double x,
                                                        double y);
+
+// Capture the first matching visible, non-minimized window in native z order.
+// Success contains zero or one window. A null filter accepts any identity. A
+// nonnull filter uses native IDs and a missing application identifier.
+//
+// # Safety
+// The filter must be null or immutable and live during the call. The returned
+// query does not retain the filter and must be destroyed exactly once.
+WindowManagementQuery *window_management_windows_hit_test(double x,
+                                                          double y,
+                                                          const WindowManagementWindowFilter *filter);
 
 WindowManagementQuery *window_management_windows_displays(void);
 

@@ -10,10 +10,8 @@ rust-version.workspace = true
 name = "window-acceptance-target"
 path = "../../fixtures/acceptance/windows/target-app/main.rs"
 
-[dependencies]
-window-management = { path = "../core" }
-
 [target.'cfg(windows)'.dependencies]
+window-management = { path = "../core" }
 windows-sys = { version = "=0.61.2", features = [
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
