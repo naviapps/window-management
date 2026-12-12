@@ -27,6 +27,12 @@ pub enum SnapshotIdentityMatch {
 }
 
 impl SnapshotFilter {
+    /// Whether supplying an application identifier can affect a numeric match.
+    pub fn has_application_conditions(&self) -> bool {
+        !self.included_owner_application_identifiers.is_empty()
+            || !self.excluded_owner_application_identifiers.is_empty()
+    }
+
     /// Evaluate the numeric identity and determine whether application metadata can affect selection.
     pub fn match_identity(&self, window: u64, process: i64) -> SnapshotIdentityMatch {
         if !matches_filter(
@@ -39,12 +45,26 @@ impl SnapshotFilter {
             &self.excluded_owner_process_identifiers,
         ) {
             SnapshotIdentityMatch::Excluded
-        } else if self.included_owner_application_identifiers.is_empty()
-            && self.excluded_owner_application_identifiers.is_empty()
-        {
-            SnapshotIdentityMatch::Included
-        } else {
+        } else if self.has_application_conditions() {
             SnapshotIdentityMatch::RequiresApplicationIdentifier
+        } else {
+            SnapshotIdentityMatch::Included
+        }
+    }
+
+    /// Admit a candidate whose application identifier is still unknown.
+    pub fn includes_native_candidate(
+        &self,
+        window: u64,
+        process: i64,
+        defer_application: bool,
+    ) -> bool {
+        match self.match_identity(window, process) {
+            SnapshotIdentityMatch::Excluded => false,
+            SnapshotIdentityMatch::Included => true,
+            SnapshotIdentityMatch::RequiresApplicationIdentifier => {
+                defer_application || self.included_owner_application_identifiers.is_empty()
+            }
         }
     }
 

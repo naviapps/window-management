@@ -38,13 +38,13 @@ public sealed record WindowHitTestResult
         return new(null, reason);
     }
 
-    internal static WindowHitTestResult FirstMatch(
-        Func<int> readCount, Func<int, WindowSnapshot?> select)
+    internal static WindowHitTestResult FirstMatch<T>(
+        Func<T> read, Func<T, WindowSnapshot?> select)
     {
-        int count;
+        T view;
         try
         {
-            count = readCount();
+            view = read();
         }
         catch (WindowOperationException failure)
             when (failure.Code is WindowOperationError.NativeFailure or WindowOperationError.Unavailable)
@@ -52,7 +52,7 @@ public sealed record WindowHitTestResult
             return Miss(WindowHitTestMissReason.SourceUnavailable);
         }
 
-        var snapshot = select(count);
+        var snapshot = select(view);
         return snapshot is null ? Miss(WindowHitTestMissReason.NoMatchingWindowAtPoint) : Hit(snapshot);
     }
 }
@@ -61,12 +61,12 @@ internal static class WindowSnapshotProjection
 {
     internal static IEnumerable<WindowSnapshot> Matching<T>(
         int count, Func<int, T> read, Func<T, WindowIdentity> identity, Func<T, WindowSnapshot> project,
-        WindowSnapshotFilter? filter, Func<WindowIdentity, string?>? resolveOwnerApplicationIdentifier)
+        Func<WindowIdentity, bool>? includes)
     {
         for (var index = 0; index < count; index++)
         {
             var candidate = read(index);
-            if (filter is null || filter.IncludesCandidate(identity(candidate), resolveOwnerApplicationIdentifier))
+            if (includes is null || includes(identity(candidate)))
                 yield return project(candidate);
         }
     }

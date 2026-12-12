@@ -41,7 +41,6 @@ internal static unsafe partial class Native
         return result switch { 0 => false, 1 => true, _ => throw new InvalidDataException("Invalid native snapshot filter response.") };
     }
     [DllImport(Library, EntryPoint = "window_management_window_filter_compile")] private static extern WindowFilterHandle FilterCompile(byte* data, nuint length, out JsonHandle json);
-    [DllImport(Library, EntryPoint = "window_management_window_filter_match_identity")] internal static extern uint FilterMatchIdentity(WindowFilterHandle filter, ulong window, long process);
     [DllImport(Library, EntryPoint = "window_management_window_filter_includes")] private static extern uint FilterMatch(WindowFilterHandle filter, ulong window, long process, byte* application, nuint length);
     [DllImport(Library, EntryPoint = "window_management_window_filter_destroy")] internal static extern void DestroyFilter(nint filter);
 }

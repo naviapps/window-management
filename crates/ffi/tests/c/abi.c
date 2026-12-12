@@ -54,18 +54,12 @@ static void check_windows_requests(void) {
         const uint8_t *data = (const uint8_t *)requests[kind];
         const size_t length = strlen(requests[kind]);
         WindowManagementDecodedValue value = {0};
-        WindowManagementJson *decoded = window_management_value_decode(kind + 2, data, length, &value);
-        assert(window_management_json_view(decoded).code == 0);
-        window_management_json_destroy(decoded);
-        WindowManagementQuery *json = window_management_windows_request(identity, kind, data, length, 1);
+        assert(!window_management_value_project(kind + 2, data, length, &value));
         WindowManagementQuery *typed = window_management_windows_request_value(identity, kind, value, 1);
-        WindowManagementQueryView old_view = window_management_windows_query_view(json);
-        WindowManagementQueryView new_view = window_management_windows_query_view(typed);
-        assert(old_view.code == expected && new_view.code == expected);
-        assert(old_view.native_error == 0 && new_view.native_error == 0);
-        assert(old_view.count == 0 && new_view.count == 0);
+        WindowManagementQueryView view = window_management_windows_query_view(typed);
+        assert(view.code == expected && view.native_error == 0 && view.count == 0);
+        assert(view.application_filter_pending == 0);
         window_management_windows_query_destroy(typed);
-        window_management_windows_query_destroy(json);
     }
 }
 
@@ -82,15 +76,14 @@ static void check_value_projection(void) {
     const uint8_t bad[] = "{\"kind\":\"point\",\"x\":1,\"x\":2,\"y\":0}";
     WindowManagementJson *diagnostic =
         window_management_value_project(1, bad, sizeof bad - 1, &projected);
-    WindowManagementJson *legacy =
-        window_management_value_decode(1, bad, sizeof bad - 1, NULL);
+    WindowManagementJson *canonical = window_management_value_json(1, bad, sizeof bad - 1);
     WindowManagementJsonView view = window_management_json_view(diagnostic);
-    WindowManagementJsonView expected = window_management_json_view(legacy);
+    WindowManagementJsonView expected = window_management_json_view(canonical);
     assert(view.code == 1 && view.data && view.length == expected.length);
     assert(memcmp(view.data, expected.data, view.length) == 0);
     assert(signbit(projected.placement_request.display.x));
     window_management_json_destroy(diagnostic);
-    window_management_json_destroy(legacy);
+    window_management_json_destroy(canonical);
 
     diagnostic = window_management_value_project(1, input, sizeof input - 1, NULL);
     assert(diagnostic && window_management_json_view(diagnostic).code == 1);
@@ -119,16 +112,24 @@ int main(void) {
     const uint8_t invalid_utf8[] = {0xff};
     assert(window_management_window_filter_includes(filter, UINT64_MAX, 12, invalid_utf8, 1) == 2);
     assert(window_management_window_filter_includes(filter, UINT64_MAX, 12, NULL, 1) == 2);
-    WindowManagementQuery *filtered_hit = window_management_windows_hit_test(NAN, 0, filter);
-    assert(filtered_hit);
+    WindowManagementQuery *filtered_hit = window_management_windows_search(2, NAN, 0, filter, 0);
+    WindowManagementQuery *deferred = window_management_windows_search(1, NAN, 0, filter, 1);
+    assert(filtered_hit && deferred);
     window_management_window_filter_destroy(filter);
     WindowManagementQueryView filtered_view = window_management_windows_query_view(filtered_hit);
+    WindowManagementQueryView deferred_view = window_management_windows_query_view(deferred);
 #ifdef _WIN32
     assert(filtered_view.code == 0 && filtered_view.count == 0);
+    assert(deferred_view.code == 0 && deferred_view.count == 0 &&
+           deferred_view.application_filter_pending == 1);
 #else
     assert(filtered_view.code == 1 && filtered_view.count == 0);
+    assert(deferred_view.code == 1 && deferred_view.count == 0 &&
+           deferred_view.application_filter_pending == 0);
 #endif
+    assert(filtered_view.application_filter_pending == 0);
     window_management_windows_query_destroy(filtered_hit);
+    window_management_windows_query_destroy(deferred);
     filter = window_management_window_filter_compile((const uint8_t *)"{}", 2, &filter_json_owner);
     assert(window_management_window_filter_match_identity(filter, 1, 12) == 1);
     window_management_window_filter_destroy(filter);
@@ -192,14 +193,10 @@ int main(void) {
     assert(memcmp(canonical_view.data, copy, encoded_length) == 0);
     window_management_json_destroy(canonical);
     WindowManagementDecodedValue decoded;
-    canonical = window_management_value_decode(2, copy, encoded_length, &decoded);
-    canonical_view = window_management_json_view(canonical);
-    assert(canonical_view.code == 0 && canonical_view.length == encoded_length);
-    assert(memcmp(canonical_view.data, copy, encoded_length) == 0);
+    assert(!window_management_value_project(2, copy, encoded_length, &decoded));
     assert(decoded.placement_request.placement.column == 1 &&
            decoded.placement_request.display.identifier == 99 &&
            decoded.movement_request.preserves_relative_position == 0);
-    window_management_json_destroy(canonical);
     free(copy);
     WindowManagementMoveRequest move = {.direction = 0, .preserves_relative_position = 1};
     assert(window_management_movement_resolve(move, area, NULL, 0, 1).code == 2);
@@ -262,7 +259,7 @@ int main(void) {
     const char *json = "{\"placement\":{\"kind\":\"fill\"}}";
     const char *bad = "{\"placement\":{\"kind\":\"fill\",\"extra\":0}}";
     WindowManagementJson *owner =
-        window_management_value_decode(2, (const uint8_t *)bad, strlen(bad), &decoded);
+        window_management_value_project(2, (const uint8_t *)bad, strlen(bad), &decoded);
     assert(window_management_json_view(owner).code == 1);
     assert(decoded.placement_request.display.identifier == 99);
     window_management_json_destroy(owner);
@@ -274,7 +271,7 @@ int main(void) {
     assert(window_management_windows_query_view(NULL).code == 2);
     window_management_windows_query_destroy(NULL);
     WindowManagementQuery *hit =
-        window_management_windows_query(4, (WindowManagementWindowIdentity){0}, NAN, 0);
+        window_management_windows_search(1, NAN, 0, NULL, 0);
     assert(hit);
     WindowManagementQueryView hit_view = window_management_windows_query_view(hit);
 #ifdef _WIN32

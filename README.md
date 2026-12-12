@@ -67,12 +67,19 @@ declared minimum.
 
 ### C
 
-The native ABI is 7. Keep headers and native libraries from the same SDK build.
+The native ABI is 8. Keep headers and native libraries from the same SDK build.
 
 Compile a snapshot filter with `window_management_window_filter_compile`.
 The separate JSON result contains the canonical filter or a diagnostic.
 Destroy the JSON result after copying its bytes. The compiled filter remains
 available for queries until its own destruction.
+
+Use `window_management_windows_search` for visible-window lists,
+point matches and first hits. The result indicates when application
+conditions still need a host resolver. Use `window_management_value_project`
+to read typed request fields and pass them to
+`window_management_windows_request_value`. Use `window_management_value_json`
+when the caller needs canonical JSON.
 
 A macOS C client installs `CWindowManagement.framework` from the universal
 macOS 26 slice of `Artifacts/CWindowManagement.xcframework`, preserving its
@@ -154,9 +161,10 @@ the caller's DPI context unchanged. The former Rust `focused_window()`
 spelling is removed. Windows snapshots supply no application identifier. For
 application-ID filters, pass an opaque identifier to `filter.Includes(snapshot, identifier)`
 or provide an owner resolver to `WindowsDesktop.GetWindows(filter, resolveOwnerApplicationIdentifier)`.
-The resolver receives candidates that pass numeric conditions when the filter contains
-an application include or exclusion. An unresolved owner cannot satisfy an application
-include set. Both query forms retain native z order.
+Rust tests numeric conditions before reading frames, titles or window state. When the
+filter has application conditions, the adapter calls the resolver after native traversal.
+An unresolved owner cannot satisfy an application include set. Both query forms retain
+native z order and require live filters.
 
 Windows uses physical virtual-desktop pixels. Point queries sample the pixel at
 each coordinate's floor. This follows the [native rectangle convention](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-getwindowrect)
@@ -169,8 +177,8 @@ frame and monitor bounds. Title and state are sampled when returning the result.
 top-level window whose bounds contain the point and match the optional filter.
 The native search filters by window and process IDs and stops at its first stable
 match. This overload has no application identifiers. The resolver overload samples
-eligible windows in a native query, then calls the resolver only for numeric matches
-until one matches the application conditions. A failed enumeration returns
+only numeric matches, then calls the resolver outside the native enumeration until
+one matches the application conditions. A failed enumeration returns
 `SourceUnavailable`. No matching bounds or an invalid point returns
 `NoMatchingWindowAtPoint`. These are values in
 `WindowHitTestResult.MissReason`. A hit provides the captured `Snapshot`.

@@ -179,16 +179,35 @@ fn snapshot_metadata(
 /// Enumerate visible top-level windows in native z order, excluding tool and DWM-cloaked windows.
 /// Windows invalidated during enumeration are skipped; failure to enumerate is reported.
 pub fn windows() -> Result<Vec<WindowSnapshot>, Error> {
-    enumerate_windows(None)
+    windows_matching(None, None, false)
 }
 
 /// Enumerate non-minimized visible top-level windows whose bounds contain a physical point.
 /// Results retain native z order. Bounds do not model a window's input region.
 pub fn windows_at(x: f64, y: f64) -> Result<Vec<WindowSnapshot>, Error> {
-    let Some(point) = physical_point(x, y) else {
-        return Ok(Vec::new());
+    windows_matching(Some((x, y)), None, false)
+}
+
+/// Filter visible windows before sampling metadata. An optional point restricts the
+/// search to non-minimized bounds. Defer application filtering for a caller resolver.
+pub fn windows_matching(
+    point: Option<(f64, f64)>,
+    filter: Option<&SnapshotFilter>,
+    defer_application: bool,
+) -> Result<Vec<WindowSnapshot>, Error> {
+    let point = match point {
+        Some((x, y)) => match physical_point(x, y) {
+            Some(point) => Some(point),
+            None => return Ok(Vec::new()),
+        },
+        None => None,
     };
-    enumerate_windows(Some(point))
+    let mut windows = Vec::new();
+    visit_snapshots(point, filter, defer_application, |value| {
+        windows.push(value);
+        true
+    })?;
+    Ok(windows)
 }
 
 /// Capture the first visible, non-minimized window whose bounds contain a physical
@@ -203,36 +222,43 @@ pub fn hit_test(
         return Ok(None);
     };
     let mut hit = None;
-    visit_windows(|hwnd| {
-        if let Ok(identity) = identity(hwnd)
-            && filter.is_none_or(|filter| {
-                filter.includes(identity.handle, i64::from(identity.process), None)
-            })
-            && let Ok(Some(value)) = point_snapshot(hwnd, identity, point)
-        {
-            hit = Some(value);
-            return false;
-        }
-        true
+    visit_snapshots(Some(point), filter, false, |value| {
+        hit = Some(value);
+        false
     })?;
     Ok(hit)
 }
 
-fn enumerate_windows(point: Option<POINT>) -> Result<Vec<WindowSnapshot>, Error> {
-    let mut windows = Vec::new();
+fn visit_snapshots(
+    point: Option<POINT>,
+    filter: Option<&SnapshotFilter>,
+    defer_application: bool,
+    mut visit: impl FnMut(WindowSnapshot) -> bool,
+) -> Result<(), Error> {
     visit_windows(|hwnd| {
-        let value = match point {
-            Some(point) => {
-                identity(hwnd).and_then(|identity| point_snapshot(hwnd, identity, point))
-            }
-            None => snapshot(hwnd, None).map(Some),
+        let Ok(identity) = identity(hwnd) else {
+            return true;
         };
-        if let Ok(Some(value)) = value {
-            windows.push(value);
+        if filter.is_some_and(|filter| {
+            !filter.includes_native_candidate(
+                identity.handle,
+                i64::from(identity.process),
+                defer_application,
+            )
+        }) {
+            return true;
         }
-        true
-    })?;
-    Ok(windows)
+        let value = match point {
+            Some(point) => point_snapshot(hwnd, identity, point),
+            None => read_frame(hwnd, identity)
+                .and_then(|frame| snapshot_metadata(hwnd, identity, frame))
+                .map(Some),
+        };
+        match value {
+            Ok(Some(value)) => visit(value),
+            _ => true,
+        }
+    })
 }
 
 fn visit_windows<V: FnMut(HWND) -> bool>(visit: V) -> Result<(), Error> {

@@ -82,7 +82,7 @@ const DISPLAY: &str = r#"{"kind":"point","x":-0.0,"y":5e-324}"#;
 
 #[test]
 fn copied_json_round_trips_after_the_input_and_owner_are_released() {
-    assert_eq!(ffi::window_management_abi_version(), 7);
+    assert_eq!(ffi::window_management_abi_version(), 8);
     let retained = OwnedJson::parse(1, DISPLAY.as_bytes());
     for (kind, input, canonical) in [
         (

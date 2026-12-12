@@ -14,14 +14,6 @@ enum DesktopRequest {
 
 #[cfg(windows)]
 impl DesktopRequest {
-    fn decode(kind: u32, bytes: &[u8]) -> Option<Self> {
-        match kind {
-            0 => serde_json::from_slice(bytes).ok().map(Self::Placement),
-            1 => serde_json::from_slice(bytes).ok().map(Self::Move),
-            _ => None,
-        }
-    }
-
     fn from_value(kind: u32, value: DecodedValue) -> Option<Self> {
         match kind {
             0 => value.placement_request.read().map(Self::Placement),
@@ -91,6 +83,7 @@ pub struct WindowView {
 pub struct Query {
     code: u32,
     native_error: u32,
+    application_filter_pending: bool,
     #[cfg(windows)]
     payload: QueryPayload,
 }
@@ -113,12 +106,15 @@ pub struct QueryView {
     pub count: usize,
     pub displays: *const Display,
     pub display_count: usize,
+    /// Nonzero when every returned candidate still needs application-ID filtering.
+    pub application_filter_pending: u32,
 }
 impl Query {
     fn failed(code: u32, native_error: u32) -> Self {
         Self {
             code,
             native_error,
+            application_filter_pending: false,
             #[cfg(windows)]
             payload: QueryPayload::Empty,
         }
@@ -129,6 +125,7 @@ impl Query {
             Ok(payload) => Self {
                 code: 0,
                 native_error: 0,
+                application_filter_pending: false,
                 payload,
             },
             Err(error) => {
@@ -160,6 +157,7 @@ impl Query {
             count,
             displays: displays.as_ptr(),
             display_count: displays.len(),
+            application_filter_pending: u32::from(self.application_filter_pending),
         }
     }
 
@@ -205,10 +203,8 @@ pub extern "C" fn window_management_windows_foreground_identity() -> IdentityRes
     };
     result
 }
-/// Return an owned query. Kinds: 0 visible windows, 1 foreground, 2 known identity,
-/// 3 root window at a physical point, 4 visible non-minimized bounds containing a
-/// physical point in native z order. Physical-point queries sample the pixel containing
-/// the fractional coordinates. For kind 4, an invalid point yields zero results.
+/// Return an owned single-window query. Kinds: 1 foreground, 2 known identity,
+/// 3 root window at a physical point. Point queries sample the containing pixel.
 #[unsafe(no_mangle)]
 pub extern "C" fn window_management_windows_query(
     kind: u32,
@@ -220,11 +216,9 @@ pub extern "C" fn window_management_windows_query(
     let result = {
         use window_management_windows as win;
         Query::result(match kind {
-            0 => win::windows().map(QueryPayload::Windows),
             1 => win::foreground_window().map(QueryPayload::Window),
             2 => win::window(identity.into()).map(QueryPayload::Window),
             3 => win::window_at(x, y).map(QueryPayload::Window),
-            4 => win::windows_at(x, y).map(QueryPayload::Windows),
             _ => Err(win::Error::InvalidInput),
         })
     };
@@ -235,30 +229,44 @@ pub extern "C" fn window_management_windows_query(
     };
     result.into_owned()
 }
-/// Capture the first matching visible, non-minimized window in native z order.
-/// Success contains zero or one window. A null filter accepts any identity. A
-/// nonnull filter uses native IDs and a missing application identifier.
+/// Search in native z order. Kinds: 0 visible windows, 1 visible non-minimized
+/// windows containing a physical point, 2 the first match at a physical point.
+/// Invalid points return no matches. Null filters accept all identities.
+/// Nonzero defer_application is allowed for kinds 0 and 1. It leaves any
+/// application conditions for the caller to resolve after native traversal.
 ///
 /// # Safety
 /// The filter must be null or immutable and live during the call. The returned
 /// query does not retain the filter and must be destroyed exactly once.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn window_management_windows_hit_test(
+pub unsafe extern "C" fn window_management_windows_search(
+    kind: u32,
     x: f64,
     y: f64,
     filter: *const WindowFilter,
+    defer_application: u32,
 ) -> *mut Query {
     #[cfg(windows)]
     let result = {
+        use window_management_windows as win;
         let filter = unsafe { filter.as_ref() }.map(|filter| &filter.0);
-        Query::result(
-            window_management_windows::hit_test(x, y, filter)
+        let application_pending = defer_application != 0
+            && filter.is_some_and(|filter| filter.has_application_conditions());
+        let mut query = Query::result(match kind {
+            0 | 1 => {
+                win::windows_matching((kind == 1).then_some((x, y)), filter, application_pending)
+                    .map(QueryPayload::Windows)
+            }
+            2 if defer_application == 0 => win::hit_test(x, y, filter)
                 .map(|hit| hit.map_or(QueryPayload::Empty, QueryPayload::Window)),
-        )
+            _ => Err(Error::InvalidInput),
+        });
+        query.application_filter_pending = query.code == 0 && application_pending;
+        query
     };
     #[cfg(not(windows))]
     let result = {
-        let _ = (x, y, filter);
+        let _ = (kind, x, y, filter, defer_application);
         Query::failed(1, 0)
     };
     result.into_owned()
@@ -305,36 +313,9 @@ pub extern "C" fn window_management_windows_command(
     };
     result.into_owned()
 }
-/// Apply a shared JSON request and return an owned result. Kinds: 0 placement request,
-/// 1 move request. Nonzero fallback permits the first ordered display. Native identity
-/// is rechecked before setting a frame.
-///
-/// # Safety
-/// Nonempty input must be readable for length bytes. No storage is retained.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn window_management_windows_request(
-    identity: Identity,
-    kind: u32,
-    data: *const u8,
-    length: usize,
-    fallback: u32,
-) -> *mut Query {
-    #[cfg(windows)]
-    let result = {
-        let request = unsafe { super::json_input(data, length) }
-            .and_then(|bytes| DesktopRequest::decode(kind, bytes));
-        DesktopRequest::apply(request, identity, fallback)
-    };
-    #[cfg(not(windows))]
-    let result = {
-        let _ = (identity, kind, data, length, fallback);
-        Query::failed(1, 0)
-    };
-    result.into_owned()
-}
-/// Apply a typed request and return an owned result using the same status and
-/// fallback contract as window_management_windows_request.
-/// Kind 0 uses placement_request; kind 1 uses movement_request.
+/// Apply a typed request and return an owned result. Kind 0 uses placement_request;
+/// kind 1 uses movement_request. Nonzero fallback allows the first ordered display.
+/// Native identity is rechecked before setting a frame.
 #[unsafe(no_mangle)]
 pub extern "C" fn window_management_windows_request_value(
     identity: Identity,
@@ -362,6 +343,7 @@ pub unsafe extern "C" fn window_management_windows_query_view(query: *const Quer
             count: 0,
             displays: null(),
             display_count: 0,
+            application_filter_pending: 0,
         },
         Query::view,
     )

@@ -1,6 +1,49 @@
 use window_management::{SnapshotFilter, SnapshotIdentityMatch};
 
 #[test]
+fn native_admission_matches_post_query_filtering_with_or_without_an_application_resolver() {
+    for mask in 0..64 {
+        let filter = SnapshotFilter {
+            included_window_identifiers: (mask & 1 != 0).then_some(2).into_iter().collect(),
+            excluded_window_identifiers: (mask & 2 != 0).then_some(2).into_iter().collect(),
+            included_owner_process_identifiers: (mask & 4 != 0).then_some(-1).into_iter().collect(),
+            excluded_owner_process_identifiers: (mask & 8 != 0).then_some(-1).into_iter().collect(),
+            included_owner_application_identifiers: (mask & 16 != 0)
+                .then(|| "owned".to_owned())
+                .into_iter()
+                .collect(),
+            excluded_owner_application_identifiers: (mask & 32 != 0)
+                .then(|| "owned".to_owned())
+                .into_iter()
+                .collect(),
+        };
+        let numeric = SnapshotFilter {
+            included_owner_application_identifiers: Default::default(),
+            excluded_owner_application_identifiers: Default::default(),
+            ..filter.clone()
+        };
+        for window in [0, 2, u64::MAX] {
+            for process in [i64::MIN, -1, 0, i64::MAX] {
+                assert_eq!(
+                    filter.includes_native_candidate(window, process, false),
+                    filter.includes(window, process, None)
+                );
+                let candidate = filter.includes_native_candidate(window, process, true);
+                assert_eq!(candidate, numeric.includes(window, process, None));
+                for application in [None, Some(""), Some("owned"), Some("other")] {
+                    assert_eq!(
+                        candidate
+                            && (!filter.has_application_conditions()
+                                || filter.includes(window, process, application)),
+                        filter.includes(window, process, application),
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn identity_checks_finish_before_optional_application_metadata() {
     use SnapshotIdentityMatch::{Excluded, Included, RequiresApplicationIdentifier};
     let mut filter = SnapshotFilter {

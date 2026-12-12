@@ -43,8 +43,8 @@ public static unsafe class WindowsDesktop
         WindowSnapshotFilter? filter, Func<WindowIdentity, string?>? resolveOwnerApplicationIdentifier)
     {
         CheckPlatform();
-        using var query = Native.Query(0, default, 0, 0);
-        return Array.AsReadOnly(MatchingWindows(query, WindowCount(query), filter, resolveOwnerApplicationIdentifier).ToArray());
+        using var query = Search(WindowSearchKind.Visible, 0, 0, filter, resolveOwnerApplicationIdentifier is not null);
+        return Array.AsReadOnly(MatchingWindows(query, Check(query), filter, resolveOwnerApplicationIdentifier).ToArray());
     }
     /// <summary>Snapshot the foreground window without activating another window.</summary>
     public static WindowSnapshot GetForegroundWindow() => Read(1, default, 0, 0);
@@ -71,7 +71,7 @@ public static unsafe class WindowsDesktop
     public static WindowHitTestResult HitTest(double x, double y, WindowSnapshotFilter? filter = null)
     {
         CheckPlatform();
-        using var query = filter?.HitTest(x, y) ?? Native.HitTest(x, y, nint.Zero);
+        using var query = Search(WindowSearchKind.FirstAtPoint, x, y, filter, deferApplication: false);
         return WindowHitTestResult.FirstMatch(
             () => WindowCount(query),
             count => count == 0 ? null : ReadWindow(Native.Window(query, 0)));
@@ -87,17 +87,29 @@ public static unsafe class WindowsDesktop
         ArgumentNullException.ThrowIfNull(filter);
         ArgumentNullException.ThrowIfNull(resolveOwnerApplicationIdentifier);
         CheckPlatform();
-        using var query = Native.Query(4, default, x, y);
+        using var query = Search(WindowSearchKind.AtPoint, x, y, filter, deferApplication: true);
         return WindowHitTestResult.FirstMatch(
-            () => WindowCount(query),
-            count => MatchingWindows(query, count, filter, resolveOwnerApplicationIdentifier).FirstOrDefault());
+            () => Check(query),
+            view => MatchingWindows(query, view, filter, resolveOwnerApplicationIdentifier).FirstOrDefault());
     }
 
+    private static QueryHandle Search(
+        WindowSearchKind kind, double x, double y, WindowSnapshotFilter? filter, bool deferApplication) =>
+        filter?.Search(kind, x, y, deferApplication) ?? Native.Search(kind, x, y, nint.Zero, 0);
+
     private static IEnumerable<WindowSnapshot> MatchingWindows(
-        QueryHandle query, int count, WindowSnapshotFilter? filter, Func<WindowIdentity, string?>? resolver) =>
-        WindowSnapshotProjection.Matching(
-            count, index => Native.Window(query, (nuint)index), static candidate => candidate.Identity,
-            ReadWindow, filter, resolver);
+        QueryHandle query, QueryView view, WindowSnapshotFilter? filter, Func<WindowIdentity, string?>? resolver)
+    {
+        Func<WindowIdentity, bool>? includes = null;
+        if (view.ApplicationFilterPending != 0)
+        {
+            if (filter is null || resolver is null) throw new InvalidDataException("Missing application filter resolver.");
+            includes = identity => filter.IncludesIdentity(identity, resolver(identity));
+        }
+        return WindowSnapshotProjection.Matching(
+            checked((int)view.Count), index => Native.Window(query, (nuint)index),
+            static candidate => candidate.Identity, ReadWindow, includes);
+    }
 
     private static WindowSnapshot Read(uint kind, WindowIdentity identity, double x, double y)
     { CheckPlatform(); using var query = Native.Query(kind, identity, x, y); return SingleWindow(query); }

@@ -395,7 +395,12 @@ pub unsafe extern "C" fn window_management_value_json(
     data: *const u8,
     length: usize,
 ) -> *mut Json {
-    unsafe { window_management_value_decode(kind, data, length, std::ptr::null_mut()) }
+    let result = match unsafe { super::json_input(data, length) } {
+        Some(bytes) => CanonicalWindowValue::decode(kind, bytes)
+            .map_or_else(|error| error, CanonicalWindowValue::json),
+        None => Json::invalid(),
+    };
+    Box::into_raw(Box::new(result))
 }
 
 /// Typed fields of a decoded window value. Unused fields are zeroed.
@@ -408,7 +413,6 @@ pub struct DecodedValue {
     pub movement_request: MoveRequestValue,
 }
 
-#[derive(Clone, Copy)]
 enum CanonicalWindowValue {
     Placement(Placement),
     Display(DisplayTarget),
@@ -458,37 +462,7 @@ impl CanonicalWindowValue {
     }
 }
 
-/// Decode with the same kinds, normalization and owned JSON result as window_management_value_json.
-/// On success, a nonnull projection receives the normalized typed fields. On failure it is untouched.
-///
-/// # Safety
-/// Input must be readable for length bytes. A nonnull projection must be aligned and writable
-/// for one value and must not overlap the input. Neither buffer is retained.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn window_management_value_decode(
-    kind: u32,
-    data: *const u8,
-    length: usize,
-    projection: *mut DecodedValue,
-) -> *mut Json {
-    if !projection.is_aligned() {
-        return Json::owned(None);
-    }
-    let Some(bytes) = (unsafe { super::json_input(data, length) }) else {
-        return Json::owned(None);
-    };
-    let value = match CanonicalWindowValue::decode(kind, bytes) {
-        Ok(value) => value,
-        Err(error) => return Box::into_raw(Box::new(error)),
-    };
-    let json = value.json();
-    if json.code == 0 && !projection.is_null() {
-        unsafe { projection.write(value.project()) };
-    }
-    Box::into_raw(Box::new(json))
-}
-
-/// Decode with the same kinds and normalization as window_management_value_decode.
+/// Decode with the same kinds and normalization as window_management_value_json.
 /// A null return means the projection was written. A nonnull return owns diagnostic
 /// text and leaves the projection unchanged. Destroy diagnostics with window_management_json_destroy.
 ///

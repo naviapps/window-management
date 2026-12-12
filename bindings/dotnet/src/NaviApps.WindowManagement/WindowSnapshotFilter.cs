@@ -54,23 +54,11 @@ public sealed class WindowSnapshotFilter : IDisposable
         return IncludesIdentity(snapshot.Identity, ownerApplicationIdentifier);
     }
 
-    private bool IncludesIdentity(WindowIdentity identity, string? applicationIdentifier) =>
+    internal bool IncludesIdentity(WindowIdentity identity, string? applicationIdentifier) =>
         Native.FilterIncludes(owner, identity.Handle, identity.ProcessId, applicationIdentifier);
 
-    internal QueryHandle HitTest(double x, double y) => Native.HitTest(x, y, owner);
-
-    internal bool IncludesCandidate(WindowIdentity identity, Func<WindowIdentity, string?>? resolveApplicationIdentifier)
-    {
-        if (resolveApplicationIdentifier is null) return IncludesIdentity(identity, null);
-
-        return Native.FilterMatchIdentity(owner, identity.Handle, identity.ProcessId) switch
-        {
-            0 => false,
-            1 => true,
-            3 => IncludesIdentity(identity, resolveApplicationIdentifier(identity)),
-            _ => throw new InvalidDataException("Invalid native snapshot identity response."),
-        };
-    }
+    internal QueryHandle Search(WindowSearchKind kind, double x, double y, bool deferApplication) =>
+        Native.Search(kind, x, y, owner, deferApplication ? 1u : 0u);
 
     /// <summary>Release the compiled selector. Concurrent native queries retain their SafeHandle borrow.</summary>
     public void Dispose() => owner.Dispose();

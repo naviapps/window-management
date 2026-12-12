@@ -7,7 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define WINDOW_MANAGEMENT_ABI_VERSION 7u
+#define WINDOW_MANAGEMENT_ABI_VERSION 8u
 
 // Immutable owned JSON or UTF-8 diagnostic text. Views borrow this owner.
 typedef struct WindowManagementJson WindowManagementJson;
@@ -135,6 +135,8 @@ typedef struct {
   size_t count;
   const WindowManagementDisplay *displays;
   size_t display_count;
+  // Nonzero when every returned candidate still needs application-ID filtering.
+  uint32_t application_filter_pending;
 } WindowManagementQueryView;
 
 typedef struct {
@@ -312,18 +314,7 @@ WindowManagementJson *window_management_value_json(uint32_t kind,
                                                    const uint8_t *data,
                                                    size_t length);
 
-// Decode with the same kinds, normalization and owned JSON result as window_management_value_json.
-// On success, a nonnull projection receives the normalized typed fields. On failure it is untouched.
-//
-// # Safety
-// Input must be readable for length bytes. A nonnull projection must be aligned and writable
-// for one value and must not overlap the input. Neither buffer is retained.
-WindowManagementJson *window_management_value_decode(uint32_t kind,
-                                                     const uint8_t *data,
-                                                     size_t length,
-                                                     WindowManagementDecodedValue *projection);
-
-// Decode with the same kinds and normalization as window_management_value_decode.
+// Decode with the same kinds and normalization as window_management_value_json.
 // A null return means the projection was written. A nonnull return owns diagnostic
 // text and leaves the projection unchanged. Destroy diagnostics with window_management_json_destroy.
 //
@@ -348,25 +339,27 @@ void window_management_json_destroy(WindowManagementJson *owner);
 // Identity is zeroed on failure. The returned value needs no destruction.
 WindowManagementWindowIdentityResult window_management_windows_foreground_identity(void);
 
-// Return an owned query. Kinds: 0 visible windows, 1 foreground, 2 known identity,
-// 3 root window at a physical point, 4 visible non-minimized bounds containing a
-// physical point in native z order. Physical-point queries sample the pixel containing
-// the fractional coordinates. For kind 4, an invalid point yields zero results.
+// Return an owned single-window query. Kinds: 1 foreground, 2 known identity,
+// 3 root window at a physical point. Point queries sample the containing pixel.
 WindowManagementQuery *window_management_windows_query(uint32_t kind,
                                                        WindowManagementWindowIdentity identity,
                                                        double x,
                                                        double y);
 
-// Capture the first matching visible, non-minimized window in native z order.
-// Success contains zero or one window. A null filter accepts any identity. A
-// nonnull filter uses native IDs and a missing application identifier.
+// Search in native z order. Kinds: 0 visible windows, 1 visible non-minimized
+// windows containing a physical point, 2 the first match at a physical point.
+// Invalid points return no matches. Null filters accept all identities.
+// Nonzero defer_application is allowed for kinds 0 and 1. It leaves any
+// application conditions for the caller to resolve after native traversal.
 //
 // # Safety
 // The filter must be null or immutable and live during the call. The returned
 // query does not retain the filter and must be destroyed exactly once.
-WindowManagementQuery *window_management_windows_hit_test(double x,
-                                                          double y,
-                                                          const WindowManagementWindowFilter *filter);
+WindowManagementQuery *window_management_windows_search(uint32_t kind,
+                                                        double x,
+                                                        double y,
+                                                        const WindowManagementWindowFilter *filter,
+                                                        uint32_t defer_application);
 
 WindowManagementQuery *window_management_windows_displays(void);
 
@@ -377,21 +370,9 @@ WindowManagementQuery *window_management_windows_command(WindowManagementWindowI
                                                          uint32_t operation,
                                                          WindowManagementRect frame);
 
-// Apply a shared JSON request and return an owned result. Kinds: 0 placement request,
-// 1 move request. Nonzero fallback permits the first ordered display. Native identity
-// is rechecked before setting a frame.
-//
-// # Safety
-// Nonempty input must be readable for length bytes. No storage is retained.
-WindowManagementQuery *window_management_windows_request(WindowManagementWindowIdentity identity,
-                                                         uint32_t kind,
-                                                         const uint8_t *data,
-                                                         size_t length,
-                                                         uint32_t fallback);
-
-// Apply a typed request and return an owned result using the same status and
-// fallback contract as window_management_windows_request.
-// Kind 0 uses placement_request; kind 1 uses movement_request.
+// Apply a typed request and return an owned result. Kind 0 uses placement_request;
+// kind 1 uses movement_request. Nonzero fallback allows the first ordered display.
+// Native identity is rechecked before setting a frame.
 WindowManagementQuery *window_management_windows_request_value(WindowManagementWindowIdentity identity,
                                                                uint32_t kind,
                                                                WindowManagementDecodedValue value,

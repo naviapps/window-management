@@ -28,67 +28,65 @@ Equal(true, editedSnapshot.Contains(200, 200));
 var front = snapshot with { Identity = new(43, 12, 13) };
 var back = snapshot with { Identity = new(44, 12, 13) };
 using (var filter = new WindowSnapshotFilter(excludedWindowIdentifiers: [front.Identity.Handle]))
-using (var unfilteredHit = Native.HitTest(double.NaN, 0, nint.Zero))
-using (var filteredHit = filter.HitTest(double.NaN, 0))
+using (var unfilteredHit = Native.Search(WindowSearchKind.FirstAtPoint, double.NaN, 0, nint.Zero, 0))
+using (var filteredHit = filter.Search(WindowSearchKind.FirstAtPoint, double.NaN, 0, deferApplication: false))
 {
     foreach (var query in new[] { unfilteredHit, filteredHit })
     {
         var view = Native.View(query);
         Equal(OperatingSystem.IsWindows() ? 0u : 1u, view.Code);
         Equal((nuint)0, view.Count);
+        Equal(0u, view.ApplicationFilterPending);
     }
 }
 static IEnumerable<WindowSnapshot> Matching(
-    IReadOnlyList<WindowSnapshot> candidates, int count, WindowSnapshotFilter? filter,
-    Func<WindowIdentity, string?>? resolver = null, Action<int>? onProjection = null) =>
+    IReadOnlyList<WindowSnapshot> candidates, int count, Func<WindowIdentity, bool>? includes,
+    Action<int>? onProjection = null) =>
     WindowSnapshotProjection.Matching(
         count, index => (Index: index, Snapshot: candidates[index]), static item => item.Snapshot.Identity,
         item =>
         {
             onProjection?.Invoke(item.Index);
             return item.Snapshot;
-        }, filter, resolver);
+        }, includes);
 static WindowHitTestResult ChooseHit(
-    IReadOnlyList<WindowSnapshot> candidates, WindowSnapshotFilter? filter = null,
-    Func<WindowIdentity, string?>? resolver = null, Action<int>? onProjection = null) =>
-    WindowHitTestResult.FirstMatch(() => candidates.Count, count => Matching(candidates, count, filter, resolver, onProjection).FirstOrDefault());
+    IReadOnlyList<WindowSnapshot> candidates, Func<WindowIdentity, bool>? includes = null,
+    Action<int>? onProjection = null) =>
+    WindowHitTestResult.FirstMatch(() => candidates.Count, count => Matching(candidates, count, includes, onProjection).FirstOrDefault());
 var projected = new List<int>();
 Equal(WindowHitTestResult.Hit(front), ChooseHit([front, back], onProjection: projected.Add));
 Equal(true, projected.SequenceEqual([0]));
 Equal(WindowHitTestMissReason.NoMatchingWindowAtPoint,
     ChooseHit([], onProjection: _ => throw new InvalidOperationException("An empty query projected a snapshot.")).MissReason);
 Equal(WindowHitTestMissReason.SourceUnavailable,
-    WindowHitTestResult.FirstMatch(() => throw new WindowOperationException(5, 0),
+    WindowHitTestResult.FirstMatch<int>(() => throw new WindowOperationException(5, 0),
         _ => throw new InvalidOperationException("A failed query inspected a candidate.")).MissReason);
 using (var hitFilter = new WindowSnapshotFilter(
     includedOwnerApplicationIdentifiers: ["owned"], excludedWindowIdentifiers: [front.Identity.Handle]))
 {
     projected.Clear();
     var resolved = new List<WindowIdentity>();
-    Equal(WindowHitTestResult.Hit(back), ChooseHit([front, back, snapshot], hitFilter, identity =>
+    bool IncludeOwned(WindowIdentity identity)
     {
         resolved.Add(identity);
-        return "owned";
-    }, projected.Add));
+        return hitFilter.IncludesIdentity(identity, "owned");
+    }
+    Equal(WindowHitTestResult.Hit(back), ChooseHit([back, snapshot], IncludeOwned, projected.Add));
     Equal(true, resolved.SequenceEqual([back.Identity]));
-    Equal(true, projected.SequenceEqual([1]));
+    Equal(true, projected.SequenceEqual([0]));
     resolved.Clear();
     projected.Clear();
-    var matches = Matching([front, back, snapshot], 3, hitFilter, identity =>
-    {
-        resolved.Add(identity);
-        return "owned";
-    }, projected.Add).ToArray();
+    var matches = Matching([back, snapshot], 2, IncludeOwned, projected.Add).ToArray();
     Equal(true, matches.SequenceEqual([back, snapshot]));
     Equal(true, resolved.SequenceEqual([back.Identity, snapshot.Identity]));
-    Equal(true, projected.SequenceEqual([1, 2]));
+    Equal(true, projected.SequenceEqual([0, 1]));
     Equal(WindowHitTestMissReason.NoMatchingWindowAtPoint,
-        ChooseHit([front, back], hitFilter, _ => null,
+        ChooseHit([back], identity => hitFilter.IncludesIdentity(identity, null),
             _ => throw new InvalidOperationException("An excluded candidate projected a snapshot.")).MissReason);
     var resolverFailure = new WindowOperationException(5, 0);
     try
     {
-        _ = ChooseHit([back], hitFilter, _ => throw resolverFailure);
+        _ = ChooseHit([back], _ => throw resolverFailure);
         throw new InvalidOperationException("The hit test suppressed a resolver failure.");
     }
     catch (WindowOperationException error) when (ReferenceEquals(error, resolverFailure)) { }
