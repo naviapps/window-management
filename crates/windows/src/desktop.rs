@@ -144,6 +144,15 @@ fn snapshot_at(
     if point.is_some_and(|(x, y)| !frame.contains(x, y) || unsafe { IsIconic(hwnd) } != 0) {
         return Ok(None);
     }
+    let result = snapshot_metadata(hwnd, identity, frame)?;
+    Ok((point.is_none() || !result.minimized).then_some(result))
+}
+
+fn snapshot_metadata(
+    hwnd: HWND,
+    identity: WindowIdentity,
+    frame: Rect,
+) -> Result<WindowSnapshot, Error> {
     let length = unsafe { GetWindowTextLengthW(hwnd) }.clamp(0, 32767) as usize;
     let mut title = vec![0_u16; length + 1];
     let used =
@@ -156,7 +165,7 @@ fn snapshot_at(
         maximized: unsafe { IsZoomed(hwnd) } != 0,
     };
     verify_identity(hwnd, identity)?;
-    Ok((point.is_none() || !result.minimized).then_some(result))
+    Ok(result)
 }
 /// Enumerate visible top-level windows in native z order, excluding tool and DWM-cloaked windows.
 /// Windows invalidated during enumeration are skipped; failure to enumerate is reported.
@@ -251,6 +260,10 @@ pub fn window_at(x: f64, y: f64) -> Result<WindowSnapshot, Error> {
 /// Enumerate full/usable monitor areas without changing global DPI settings.
 pub fn displays() -> Result<Vec<Display>, Error> {
     let _dpi = DpiContext::enter()?;
+    read_displays()
+}
+
+fn read_displays() -> Result<Vec<Display>, Error> {
     let mut values = Vec::new();
     unsafe extern "system" fn collect(
         monitor: HMONITOR,
@@ -293,6 +306,10 @@ pub fn displays() -> Result<Vec<Display>, Error> {
 /// native frame, which can differ when an application imposes size constraints.
 pub fn set_frame(value: WindowIdentity, frame: Rect) -> Result<WindowSnapshot, Error> {
     let _dpi = DpiContext::enter()?;
+    write_frame(value, frame)
+}
+
+fn write_frame(value: WindowIdentity, frame: Rect) -> Result<WindowSnapshot, Error> {
     let hwnd = checked(value)?;
     if frame.width < 0.0 || frame.height < 0.0 {
         return Err(Error::InvalidInput);
@@ -306,7 +323,14 @@ pub fn set_frame(value: WindowIdentity, frame: Rect) -> Result<WindowSnapshot, E
     if unsafe { SetWindowPos(hwnd, null_mut(), x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE) } == 0 {
         return Err(window_failure(hwnd, value));
     }
-    window(value)
+    snapshot(hwnd, Some(value))
+}
+
+fn capture_frame(value: WindowIdentity) -> Result<(HWND, Rect), Error> {
+    let hwnd = checked(value)?;
+    let frame = read_frame(hwnd, value)?;
+    verify_identity(hwnd, value)?;
+    Ok((hwnd, frame))
 }
 /// Place a captured window using the same request resolution as other adapters.
 pub fn place(
@@ -314,17 +338,12 @@ pub fn place(
     request: PlacementRequest,
     fallback: bool,
 ) -> Result<WindowSnapshot, Error> {
-    let current_frame = {
-        let _dpi = DpiContext::enter()?;
-        let hwnd = checked(value)?;
-        let frame = read_frame(hwnd, value)?;
-        verify_identity(hwnd, value)?;
-        frame
-    };
-    let displays = displays()?;
+    let _dpi = DpiContext::enter()?;
+    let (_, current_frame) = capture_frame(value)?;
+    let displays = read_displays()?;
     let frame = window_management::placement_frame(request, current_frame, &displays, fallback)
         .ok_or(Error::Unavailable)?;
-    set_frame(value, frame)
+    write_frame(value, frame)
 }
 /// Move a captured window between displays without changing the global DPI context.
 pub fn move_to_adjacent_display(
@@ -332,29 +351,34 @@ pub fn move_to_adjacent_display(
     request: MoveRequest,
     fallback: bool,
 ) -> Result<WindowSnapshot, Error> {
-    let current = window(value)?;
-    let displays = displays()?;
-    let plan = window_management::movement_plan(request, current.frame, &displays, fallback)
+    let _dpi = DpiContext::enter()?;
+    let (hwnd, current) = capture_frame(value)?;
+    let displays = read_displays()?;
+    let plan = window_management::movement_plan(request, current, &displays, fallback)
         .ok_or(Error::Unavailable)?;
     apply_movement(
+        value,
         current,
         plan,
-        |identity| checked(identity).map(|_| ()),
-        set_frame,
+        |identity, frame| {
+            verify_identity(hwnd, identity)?;
+            snapshot_metadata(hwnd, identity, frame)
+        },
+        write_frame,
     )
 }
 
 fn apply_movement(
-    current: WindowSnapshot,
+    identity: WindowIdentity,
+    current: Rect,
     plan: MovementPlan,
-    revalidate: impl FnOnce(WindowIdentity) -> Result<(), Error>,
+    retain_snapshot: impl FnOnce(WindowIdentity, Rect) -> Result<WindowSnapshot, Error>,
     write_frame: impl FnOnce(WindowIdentity, Rect) -> Result<WindowSnapshot, Error>,
 ) -> Result<WindowSnapshot, Error> {
-    let Some(frame) = plan.frame_to_write(current.frame) else {
-        revalidate(current.identity)?;
-        return Ok(current);
-    };
-    write_frame(current.identity, frame)
+    match plan.frame_to_write(current) {
+        Some(frame) => write_frame(identity, frame),
+        None => retain_snapshot(identity, current),
+    }
 }
 
 #[cfg(test)]
@@ -383,7 +407,7 @@ pub fn set_state(value: WindowIdentity, state: WindowState) -> Result<WindowSnap
     if unsafe { SetWindowPlacement(hwnd, &placement) } == 0 {
         return Err(window_failure(hwnd, value));
     }
-    window(value)
+    snapshot(hwnd, Some(value))
 }
 
 /// Post an ordinary close request after checking native identity. Success means

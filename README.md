@@ -161,7 +161,9 @@ include set. Both query forms retain native z order.
 Windows uses physical virtual-desktop pixels. Point queries sample the pixel at
 each coordinate's floor. This follows the [native rectangle convention](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-getwindowrect)
 of including the top and left edges and excluding the bottom and right edges. Frame
-commands round coordinates to the nearest pixel.
+commands round coordinates to the nearest pixel and restore the caller's thread DPI
+context after readback. Placement and adjacent-display movement plan from the captured
+frame and monitor bounds. Title and state are sampled when returning the result.
 
 `WindowsDesktop.HitTest(x, y, filter)` selects the first visible, non-minimized
 top-level window whose bounds contain the point and match the optional filter.

@@ -39,11 +39,13 @@ fn redundant_move_revalidates_the_capture_without_writing() {
     };
     for result in [Ok(()), Err(Error::TargetChanged)] {
         let actual = apply_movement(
-            snapshot.clone(),
+            identity,
+            frame,
             plan,
-            |observed| {
+            |observed, captured_frame| {
                 assert_eq!(observed, identity);
-                result
+                assert_eq!(captured_frame, frame);
+                result.map(|()| snapshot.clone())
             },
             |_, _| panic!("Redundant move tried to set the frame"),
         );
