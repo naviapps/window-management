@@ -92,15 +92,44 @@ fn main() {
         Some(rect(400.0, 50.0, 390.0, 540.0))
     );
     #[cfg(target_os = "macos")]
-    check_macos_window_query();
+    check_macos_window_management();
     println!(
         "Standalone Rust Git WindowManagement consumer passed placement and display selection."
     );
 }
 
 #[cfg(target_os = "macos")]
-fn check_macos_window_query() {
-    use window_management_macos::{Query, Selection, WindowList};
+fn check_macos_window_management() {
+    use window_management::MoveRequest;
+    use window_management_macos::{
+        DisplayFallback, MainThreadMarker, Query, Selection, WindowList, WindowPlacementError,
+        move_focused_window, place_focused_window,
+    };
+
+    let main = MainThreadMarker::new().expect("the fixture runs on the main thread");
+    // Native macOS display identifiers are 32 bits. This request can only read display
+    // metadata and must fail before resolving or changing a real window.
+    let display = DisplayTarget::DisplayIdentifier {
+        display_identifier: u64::MAX,
+    };
+    let request = PlacementRequest {
+        placement: Placement::Fill {},
+        display,
+        area: DisplayArea::Visible,
+        inset: 0.0,
+    };
+    assert_eq!(
+        place_focused_window(main, request, DisplayFallback::None),
+        Err(WindowPlacementError::DisplayNotFound(display)),
+    );
+    std::hint::black_box(
+        move_focused_window
+            as fn(
+                MainThreadMarker,
+                MoveRequest,
+                DisplayFallback,
+            ) -> Result<(), WindowPlacementError>,
+    );
 
     let pid = i32::try_from(std::process::id()).unwrap();
     let filter = SnapshotFilter {

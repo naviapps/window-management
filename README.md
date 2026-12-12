@@ -59,10 +59,32 @@ window-management = { git = "https://github.com/naviapps/window-management.git",
 ```
 
 The client uses its own `Cargo.lock` and the Rust toolchain for its target.
-On macOS, add `window-management-macos` at the same revision for native window
-queries. Call `Query::new(Selection::All, &filter).read()` with a
-`window_management::SnapshotFilter`. The crate calls Core Graphics and AppKit
-directly and does not need the C framework or Swift.
+On macOS, add `window-management-macos` at the same revision. Call
+`Query::new(Selection::All, &filter).read()` with a
+`window_management::SnapshotFilter` to query Quartz windows.
+The macOS Rust crate links Apple frameworks directly and needs only the Cargo SDK.
+
+Use `place_focused_window` or `move_focused_window` from the main thread. These
+functions return a display, frame-read, or frame-write error. The host owns
+Accessibility authorization and prompts. Containing-display placement and
+adjacent-display movement read and write the same captured window.
+
+```rust
+use window_management::{DisplayArea, DisplayTarget, Placement, PlacementRequest};
+use window_management_macos::{DisplayFallback, MainThreadMarker, place_focused_window};
+
+fn place_on_main_display() -> Result<(), window_management_macos::WindowPlacementError> {
+    let main = MainThreadMarker::new().expect("window actions run on the main thread");
+    let request = PlacementRequest {
+        placement: Placement::Fill {},
+        display: DisplayTarget::Main {},
+        area: DisplayArea::Visible,
+        inset: 0.0,
+    };
+    place_focused_window(main, request, DisplayFallback::None)
+}
+```
+
 `window-management-windows` is the separate Win32 adapter. The workspace
 declares Rust 1.85. The installed consumer gate uses the toolchain in
 `rust-toolchain.toml` and does not establish build or runtime support at the

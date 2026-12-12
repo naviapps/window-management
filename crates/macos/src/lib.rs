@@ -1,8 +1,20 @@
-//! AppKit owner lookup and window-list selection in native front-to-back order.
+//! Native macOS window queries and focused window placement.
 #![cfg(target_os = "macos")]
 
+mod accessibility;
+mod placement;
+
+pub use accessibility::AccessibilityError;
+pub use objc2::MainThreadMarker;
+pub use objc2_application_services::AXError;
+pub use placement::{
+    DisplayFallback, WindowPlacementError, move_focused_window, place_focused_window,
+};
+
 use objc2_app_kit::NSRunningApplication;
-use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFString, CFType, CGRect};
+use objc2_core_foundation::{
+    CFArray, CFDictionary, CFNumber, CFString, CFType, CGPoint, CGRect, CGSize,
+};
 use objc2_core_graphics::{
     CGRectMakeWithDictionaryRepresentation, CGWindowListCopyWindowInfo, CGWindowListOption,
     kCGWindowAlpha, kCGWindowBounds, kCGWindowLayer, kCGWindowName, kCGWindowNumber,
@@ -263,10 +275,21 @@ fn frame(values: &WindowDictionary) -> Option<Rect> {
     [origin.x, origin.y, size.width, size.height]
         .iter()
         .all(|value| value.is_finite())
-        .then_some(Rect {
-            x: origin.x,
-            y: origin.y,
-            width: size.width,
-            height: size.height,
-        })
+        .then_some(rect(frame))
+}
+
+fn rect(frame: CGRect) -> Rect {
+    Rect {
+        x: frame.origin.x,
+        y: frame.origin.y,
+        width: frame.size.width,
+        height: frame.size.height,
+    }
+}
+
+fn cg_rect(frame: Rect) -> CGRect {
+    CGRect::new(
+        CGPoint::new(frame.x, frame.y),
+        CGSize::new(frame.width, frame.height),
+    )
 }
