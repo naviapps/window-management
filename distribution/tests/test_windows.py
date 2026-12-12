@@ -159,19 +159,19 @@ class WindowsToolsTests(unittest.TestCase):
         )
 
     def test_evidence_contains_native_outputs_and_only_accepted_packages(self):
-        for changed, desktop, native_only, host in (
-            (None, True, False, "x64"),
-            (None, False, False, "arm64"),
-            ("package", False, False, "arm64"),
-            ("name", False, False, "arm64"),
-            ("missing", False, False, "arm64"),
-            ("receipt", False, False, "arm64"),
-            ("support", False, False, "arm64"),
-            (None, False, True, "x64"),
-            ("support", False, True, "arm64"),
+        for changed, desktop, native_only in (
+            (None, True, False),
+            (None, False, False),
+            ("package", False, False),
+            ("name", False, False),
+            ("missing", False, False),
+            ("receipt", False, False),
+            ("support", False, False),
+            (None, False, True),
+            ("support", False, True),
         ):
             with (
-                self.subTest(changed=changed, desktop=desktop, native_only=native_only, host=host),
+                self.subTest(changed=changed, desktop=desktop, native_only=native_only),
                 tempfile.TemporaryDirectory() as directory,
             ):
                 root = Path(directory).resolve()
@@ -180,28 +180,19 @@ class WindowsToolsTests(unittest.TestCase):
                 package = root / ".native-build/packages/NaviApps.WindowManagement.42.1.2.nupkg"
                 seen = []
                 sdk = str(root / "tooling/ci/run_sdk_tooling.py")
-                dotnet = str(root / "dotnet.exe")
-
-                checker = "distribution/verify_windows_native.py"
+                checker = "native acceptance"
                 packer = "pack-nuget"
                 results = []
 
-                def run(command, *, env, **_options):
-                    self.assertEqual(
-                        env.get("DOTNET_BIN"),
-                        dotnet if host == "arm64" or not native_only else None,
-                    )
+                def run(*command):
+                    command = [str(value) for value in command]
                     if command[1] == "run-sdk-fixture":
                         script, *arguments = command[2:]
                         seen.append(script)
                     else:
                         script, arguments = "nuget-consumer", command[1:]
                         seen.append(script)
-                    if script == checker:
-                        self.assertEqual(arguments, ["--desktop"] if desktop else [])
-                        native.parent.mkdir(parents=True)
-                        native.write_text("{}")
-                    elif script == packer:
+                    if script == packer:
                         self.assertEqual(arguments[:3], ["--runtime", "win-x64", "--result"])
                         result = Path(arguments[3])
                         self.assertFalse(result.exists())
@@ -235,16 +226,19 @@ class WindowsToolsTests(unittest.TestCase):
                         if changed == "package":
                             package.write_bytes(b"changed after acceptance")
 
+                acceptance = Mock(run=Mock(side_effect=run))
+
+                def verify_native(_root, *, desktop):
+                    seen.append(checker)
+                    native.parent.mkdir(parents=True)
+                    native.write_text("{}")
+                    return acceptance
+
                 options = [] if desktop else ["--skip-desktop"]
                 if native_only:
                     options.append("--native-only")
                 (native.parent.parent / "desktop-acceptance").mkdir(parents=True)
                 env = {"VM_RUNNER_ARTIFACTS_DIR": str(output)}
-                if host == "arm64":
-                    env["DOTNET_BIN"] = dotnet
-                backend = Mock()
-                backend.host_architecture.return_value = host
-                backend.target_dotnet.return_value = dotnet
                 tooling = Mock()
                 tooling.command.return_value = [
                     sys.executable,
@@ -257,25 +251,13 @@ class WindowsToolsTests(unittest.TestCase):
                 with (
                     patch.object(sys, "platform", "win32"),
                     patch.dict(os.environ, env, clear=True),
-                    patch.object(
-                        ci,
-                        "load",
-                        side_effect={"windows": backend, "consumers.nuget": tooling}.__getitem__,
-                    ),
+                    patch.object(ci, "load", side_effect={"consumers.nuget": tooling}.__getitem__),
                     patch.object(
                         ci,
                         "support_inputs",
                         side_effect=[{}, {"build.py": "updated"} if changed == "support" else {}],
                     ),
-                    patch.object(
-                        ci,
-                        "python_command",
-                        side_effect=lambda selected_root, *arguments: [
-                            sys.executable,
-                            "run-sdk-fixture",
-                            *arguments,
-                        ],
-                    ) as python_command,
+                    patch.object(ci, "verify_native", side_effect=verify_native) as native_check,
                     patch.object(
                         ci,
                         "tooling_command",
@@ -285,7 +267,6 @@ class WindowsToolsTests(unittest.TestCase):
                             *arguments[1:],
                         ],
                     ) as tooling_command,
-                    patch.object(ci.subprocess, "run", side_effect=run),
                 ):
                     if changed:
                         error = {
@@ -297,16 +278,13 @@ class WindowsToolsTests(unittest.TestCase):
                             ci.main(root=root, argv=options)
                     else:
                         ci.main(root=root, argv=options)
-                commands = [call(root, checker, *([] if not desktop else ["--desktop"]))]
+                native_check.assert_called_once_with(root, desktop=desktop)
                 if native_only:
                     tooling.command.assert_not_called()
                     tooling_command.assert_not_called()
-                    backend.target_dotnet.assert_not_called()
+                    acceptance.run.assert_not_called()
                     self.assertEqual(seen, [checker])
                 else:
-                    backend.target_dotnet.assert_called_once_with(
-                        host, "x64", env | {"DOTNET_BIN": dotnet}
-                    )
                     (result,) = results
                     self.assertFalse(result.parent.exists())
                     tooling_command.assert_called_once_with(
@@ -324,7 +302,6 @@ class WindowsToolsTests(unittest.TestCase):
                     else:
                         tooling.command.assert_called_once_with(package)
                         self.assertEqual(seen, [checker, packer, "nuget-consumer"])
-                self.assertEqual(python_command.call_args_list, commands)
                 expected = {"win-x64", "desktop-acceptance"} if desktop else {"win-x64"}
                 self.assertEqual({p.name for p in (output / "sdk-windows").iterdir()}, expected)
                 published = output / "sdk-packages" / package.name

@@ -37,6 +37,13 @@ def main(root=None, argv=None):
         raise SystemExit("Native Windows is required; cross-compilation is not runtime acceptance.")
     if args.build_only and args.desktop:
         parser.error("--build-only and --desktop select different validation scopes")
+    verify_native(
+        root, desktop=args.desktop, build_only=args.build_only, package_sources=args.package_source
+    )
+
+
+def verify_native(root, *, desktop=False, build_only=False, package_sources=()):
+    """Verify the native build and return its checked x64 execution environment."""
     inputs = support_inputs(root)
     native = ffi_product(root)
     windows = load("windows")
@@ -50,9 +57,9 @@ def main(root=None, argv=None):
     destination = windows.build_library(native, env, acceptance.tools, "x64", native_host=host)
     if inputs != support_inputs(root):
         raise ValueError("Build support changed during the Windows x64 build")
-    if args.build_only:
+    if build_only:
         print(f"{root.name} Windows x64 artifact built on {host}. Fixtures did not run.")
-        return
+        return acceptance
     run("cargo", "test", "--workspace", "--locked", "--offline", "--target", TARGET)
     build = root / ".native-build"
     artifacts = load("artifacts")
@@ -77,22 +84,21 @@ def main(root=None, argv=None):
             import_library=import_library,
         )
         verify_candidate()
-        sources = [
-            value for source in args.package_source for value in ("--package-source", source)
-        ]
+        sources = [value for source in package_sources for value in ("--package-source", source)]
         run(*bindings.command("dotnet", "--native-root", candidate, *sources))
         verify_candidate()
-        if args.desktop:
-            run_desktop(root, dotnet, env, library, args.package_source, run)
+        if desktop:
+            run_desktop(root, dotnet, env, library, package_sources, run)
             verify_candidate()
     if inputs != support_inputs(root):
         raise ValueError("Build support changed during Windows x64 fixture checks")
     print(
         root.name
         + " Windows x64 build/C/managed checks"
-        + (" and owned desktop fixture" if args.desktop else "")
+        + (" and owned desktop fixture" if desktop else "")
         + f" passed on {host}."
     )
+    return acceptance
 
 
 def require_x64_desktop_target(executable):
