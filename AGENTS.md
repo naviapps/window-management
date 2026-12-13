@@ -4,6 +4,9 @@ Keep shared values, validation, deterministic planning and state in Rust. Keep n
 
 Use Git on main. Preserve published commits and pinned dependencies; keep unfinished edits in the working tree and publish coherent main units without PRs.
 
+Use Git commit revisions for SDK development. Create version tags and releases
+only when explicitly requested for distribution.
+
 Prepare the ignored native framework with `make prepare-native` before consuming Package.swift. The SDK Tooling receipt binds production source, compiler inputs and runtime notices. Keep C ownership explicit and copy foreign views before invoking host callbacks. Test OS effects only in owned isolated fixtures and report actual runtime coverage separately from compilation.
 
 Automatic macOS source checks include strict Swift tests against the locally built framework. Changed native or permission-dependent behavior still requires separate owned runtime acceptance.
