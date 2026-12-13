@@ -2,6 +2,7 @@ use std::fmt;
 
 use objc2::{MainThreadMarker, rc::autoreleasepool};
 use objc2_app_kit::NSScreen;
+use objc2_application_services::AXUIElement;
 use objc2_core_foundation::CGRect;
 use objc2_core_graphics::{CGRectGetMaxY, CGRectStandardize};
 use objc2_foundation::{NSNumber, ns_string};
@@ -9,7 +10,9 @@ use window_management::{
     Display, DisplayTarget, MoveRequest, PlacementRequest, Rect, movement_plan, placement_frame,
 };
 
-use crate::accessibility::{AccessibilityError, FrameWindow, focused_window};
+use crate::accessibility::{
+    AccessibilityError, FrameWindow, captured_frame, focused_window, write_captured_frame,
+};
 use crate::{cg_rect, rect};
 
 /// Choose what to do if the requested display cannot be identified.
@@ -57,6 +60,29 @@ pub fn place_focused_window(
     fallback: DisplayFallback,
 ) -> Result<(), WindowPlacementError> {
     execute(FrameRequest::Place(request), main, fallback)
+}
+
+/// Places an Accessibility window already held by the caller.
+///
+/// The input uses the primary display's top-left origin. The operation sets a
+/// 0.2-second messaging timeout on the supplied element, reads its position and
+/// size together, and writes only changed attributes. The caller selects the
+/// element and checks that its application still owns it.
+pub fn place_window(
+    main: MainThreadMarker,
+    window: &AXUIElement,
+    request: PlacementRequest,
+    fallback: DisplayFallback,
+) -> Result<(), WindowPlacementError> {
+    let current = captured_frame(window).map_err(WindowPlacementError::ReadFrame)?;
+    let destination = placement_frame(
+        request,
+        current,
+        &displays(main),
+        fallback == DisplayFallback::FirstDisplay,
+    )
+    .ok_or(WindowPlacementError::DisplayNotFound(request.display))?;
+    write_captured_frame(window, current, destination).map_err(WindowPlacementError::SetFrame)
 }
 
 /// Moves the focused window to the adjacent display via Accessibility on the main thread.

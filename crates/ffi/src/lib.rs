@@ -1,7 +1,7 @@
 //! C ABI; input slices borrow caller storage only for the duration of a call.
 use window_management::{Display, DisplayQuery, Rect};
 
-pub const WINDOW_MANAGEMENT_ABI_VERSION: u32 = 8u32;
+pub const WINDOW_MANAGEMENT_ABI_VERSION: u32 = 9u32;
 
 fn sized_buffer<T>(pointer: *const T, count: usize) -> bool {
     !pointer.is_null()

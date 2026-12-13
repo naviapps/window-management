@@ -10,7 +10,7 @@ extension CGRect {
   }
 }
 extension WindowManagementRect {
-  var cgRect: CGRect { CGRect(x: x, y: y, width: width, height: height) }
+  package var cgRect: CGRect { CGRect(x: x, y: y, width: width, height: height) }
 }
 extension Display {
   fileprivate var nativeDisplay: WindowManagementDisplay {

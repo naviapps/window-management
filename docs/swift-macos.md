@@ -108,6 +108,27 @@ unavailable or invalid, it fails without writing. The request uses the same Acce
 permission and error classification as `AXWindowController.setFullScreen(_:isFullScreen:)`.
 It never posts a keyboard shortcut, selects another window, or waits for the transition to finish.
 
+## Placing a captured window
+
+Call `WindowPlacer.placeCapturedWindow(_:on:displayFallback:)` on the main actor
+with a `WindowPlacementRequest` and a live `AXUIElement`. The call borrows the
+element until it returns. It sets a 0.2-second messaging timeout on that element,
+reads its current frame, and applies the request to the same window even if focus
+changes. The default display fallback is `.none`.
+
+To inspect an already captured element, use `WindowPlacer.capturedWindowFrame(_:)`.
+The synchronous read uses the caller's thread and the element's current timeout.
+It returns only a finite, positive-sized frame in Accessibility coordinates.
+
+The operation checks that every changed attribute is writable before writing
+either one. It writes only changed attributes, with position before size. If
+the position write succeeds and the size write fails, the position can remain
+changed.
+
+`CapturedWindowPlacementError` distinguishes missing Accessibility permission,
+an unavailable window or frame, an unresolved display, and a frame write failure.
+The host owns permission prompts and decides how to handle each error.
+
 ## Responsibility Boundary
 
 WindowManagementMacOS owns AppKit-backed querying and hit-testing initializers,

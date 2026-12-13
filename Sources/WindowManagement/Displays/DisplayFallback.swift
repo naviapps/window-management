@@ -5,7 +5,7 @@ public enum DisplayFallback: Equatable, Hashable, Sendable, Codable {
   /// Do not fall back; return nil or throw from higher-level operations.
   case none
 
-  var nativeValue: UInt32 {
+  package var nativeValue: UInt32 {
     self == .firstDisplay ? 1 : 0
   }
 }

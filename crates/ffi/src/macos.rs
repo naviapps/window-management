@@ -1,5 +1,116 @@
-use super::{snapshots::WindowFilter, values::Json};
+use super::{
+    RectResult,
+    snapshots::WindowFilter,
+    values::{Json, PlacementRequestValue},
+};
 use std::ffi::c_void;
+
+#[cfg(target_os = "macos")]
+unsafe fn borrowed_window<'a>(
+    window: *const c_void,
+) -> Option<&'a window_management_macos::AXUIElement> {
+    unsafe { window.cast::<objc2_core_foundation::CFType>().as_ref() }
+        .and_then(objc2_core_foundation::CFType::downcast_ref)
+}
+
+#[allow(dead_code)] // Keep the full status set in the portable header.
+#[repr(C)]
+pub enum MacOSPlacementStatus {
+    Success = 0,
+    InvalidArgument = 1,
+    AccessibilityPermissionDenied = 2,
+    WindowUnavailable = 3,
+    DisplayNotFound = 4,
+    FrameNotWritable = 5,
+    UnsupportedPlatform = 6,
+}
+
+/// Place the captured AX window on the macOS main thread. A nonzero fallback
+/// value allows the first ordered display if the requested display is missing.
+/// The window is borrowed synchronously and its Accessibility messaging
+/// timeout is set to 0.2 seconds. No replacement window is resolved.
+///
+/// # Safety
+/// On macOS, a nonnull window must point to a live Core Foundation object
+/// retained by the caller until this call returns. Other platforms do not
+/// access the pointer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn window_management_macos_place_window(
+    request: PlacementRequestValue,
+    window: *const c_void,
+    fallback: u32,
+) -> MacOSPlacementStatus {
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (request, window, fallback);
+        MacOSPlacementStatus::UnsupportedPlatform
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use window_management_macos::{
+            AccessibilityError, DisplayFallback, MainThreadMarker, WindowPlacementError,
+            place_window,
+        };
+
+        let (Some(main), Some(request)) = (MainThreadMarker::new(), request.read()) else {
+            return MacOSPlacementStatus::InvalidArgument;
+        };
+        let Some(window) = (unsafe { borrowed_window(window) }) else {
+            return MacOSPlacementStatus::InvalidArgument;
+        };
+        let fallback = if fallback == 0 {
+            DisplayFallback::None
+        } else {
+            DisplayFallback::FirstDisplay
+        };
+        match place_window(main, window, request, fallback) {
+            Ok(()) => MacOSPlacementStatus::Success,
+            Err(WindowPlacementError::ReadFrame(AccessibilityError::AccessibilityNotTrusted)) => {
+                MacOSPlacementStatus::AccessibilityPermissionDenied
+            }
+            Err(WindowPlacementError::ReadFrame(_)) => MacOSPlacementStatus::WindowUnavailable,
+            Err(WindowPlacementError::DisplayNotFound(_)) => MacOSPlacementStatus::DisplayNotFound,
+            Err(WindowPlacementError::SetFrame(_)) => MacOSPlacementStatus::FrameNotWritable,
+        }
+    }
+}
+
+/// Read the captured window's finite, positive-sized frame in Accessibility
+/// coordinates. This read can run on the caller's thread and leaves the element's
+/// messaging timeout unchanged. Code 1 indicates an unavailable or unsupported
+/// frame and returns a zero rectangle.
+///
+/// # Safety
+/// On macOS, a nonnull window must point to a live Core Foundation object
+/// retained by the caller until this call returns. Other platforms do not
+/// access the pointer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn window_management_macos_captured_window_frame(
+    window: *const c_void,
+) -> RectResult {
+    #[cfg(not(target_os = "macos"))]
+    let frame = {
+        let _ = window;
+        None
+    };
+    #[cfg(target_os = "macos")]
+    let frame = unsafe { borrowed_window(window) }
+        .and_then(|window| window_management_macos::read_window_frame(window).ok());
+    RectResult {
+        code: u32::from(frame.is_none()),
+        frame: frame.unwrap_or_default(),
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn captured_frame_rejects_other_core_foundation_objects() {
+    let string = objc2_core_foundation::CFString::from_str("not a window");
+    let pointer = std::ptr::from_ref(&*string).cast();
+    let result = unsafe { window_management_macos_captured_window_frame(pointer) };
+    assert_eq!(result.code, 1);
+    assert_eq!(result.frame, window_management::Rect::default());
+}
 
 #[repr(C)]
 pub struct MacOSWindowListRequest {

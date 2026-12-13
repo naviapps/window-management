@@ -92,10 +92,17 @@ declared minimum.
 
 ### C
 
-The native ABI is 8. Keep headers and native libraries from the same SDK build.
+The native ABI is 9. Keep headers and native libraries from the same SDK build.
 `window_management_macos_window_list` returns owned JSON for visible windows,
 point hits, a known window, or its owner PID. A null result means the system list
 is unavailable. Destroy a result with `window_management_json_destroy`.
+
+On macOS, `window_management_macos_place_window` applies a typed placement
+request to an existing `AXUIElement`. Call it on the main thread and keep the
+element alive until it returns. The generated header documents the status
+codes, including the unsupported-platform status on other operating systems.
+Use `window_management_macos_captured_window_frame` to read the supplied element's
+frame on the caller's thread. It uses the element's current messaging timeout.
 
 Compile a snapshot filter with `window_management_window_filter_compile`.
 The separate JSON result contains the canonical filter or a diagnostic.
@@ -155,6 +162,9 @@ func placeFocusedWindow() throws {
   )
 }
 ```
+
+For an existing AX element, use
+[captured window placement](docs/swift-macos.md#placing-a-captured-window).
 
 ## Platform contracts
 

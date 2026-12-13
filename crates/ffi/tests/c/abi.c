@@ -63,6 +63,20 @@ static void check_windows_requests(void) {
     }
 }
 
+static void check_captured_window_placement(void) {
+    const WindowManagementPlacementRequest placement = {0};
+    const WindowManagementRectResult frame = window_management_macos_captured_window_frame(NULL);
+    assert(frame.code == 1 && frame.frame.x == 0 && frame.frame.y == 0 &&
+           frame.frame.width == 0 && frame.frame.height == 0);
+#ifdef __APPLE__
+    assert(window_management_macos_place_window(placement, NULL, 0) ==
+           WindowManagementMacOSPlacementStatus_InvalidArgument);
+#else
+    assert(window_management_macos_place_window(placement, NULL, 0) ==
+           WindowManagementMacOSPlacementStatus_UnsupportedPlatform);
+#endif
+}
+
 static void check_value_projection(void) {
     const uint8_t input[] = "{\"kind\":\"point\",\"x\":-0.0,\"y\":5e-324}";
     WindowManagementDecodedValue projected = {0};
@@ -93,6 +107,7 @@ static void check_value_projection(void) {
 int main(void) {
     check_canonical_filter();
     check_windows_requests();
+    check_captured_window_placement();
     check_value_projection();
     const char *filter_json = "{\"includedOwnerApplicationIdentifiers\":[\"\"],"
                               "\"includedWindowIdentifiers\":[18446744073709551615]}";

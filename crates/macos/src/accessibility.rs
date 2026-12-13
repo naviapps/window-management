@@ -1,8 +1,12 @@
 use std::{fmt, ptr::NonNull};
 
 use objc2::MainThreadMarker;
-use objc2_application_services::{AXError, AXIsProcessTrusted, AXUIElement, AXValue, AXValueType};
-use objc2_core_foundation::{CFRetained, CFString, CFType, CGPoint, CGRect, CGSize, ConcreteType};
+use objc2_application_services::{
+    AXCopyMultipleAttributeOptions, AXError, AXIsProcessTrusted, AXUIElement, AXValue, AXValueType,
+};
+use objc2_core_foundation::{
+    CFArray, CFRetained, CFString, CFType, CGPoint, CGRect, CGSize, ConcreteType,
+};
 use objc2_core_graphics::CGRectStandardize;
 use window_management::Rect;
 
@@ -108,24 +112,95 @@ impl FrameWindow for FocusedWindow {
         write_frame(
             frame,
             resize,
-            || {
-                let mut settable = 1;
-                let size = CFString::from_static_str(SIZE);
-                // The pointer remains writable for this call.
-                let status = unsafe {
-                    self.0
-                        .is_attribute_settable(&size, NonNull::from(&mut settable))
-                };
-                status_result(status).map(|()| settable != 0)
-            },
-            |name, value| {
-                let name = CFString::from_static_str(name);
-                // The attribute and value remain valid for this call.
-                let status = unsafe { self.0.set_attribute_value(&name, value) };
-                status_result(status)
-            },
+            || is_settable(&self.0, SIZE),
+            |name, value| set_attribute(&self.0, name, value),
         )
     }
+}
+
+pub(super) fn captured_frame(window: &AXUIElement) -> Result<Rect, AccessibilityError> {
+    if !unsafe { AXIsProcessTrusted() } {
+        return Err(AccessibilityError::AccessibilityNotTrusted);
+    }
+    // The timeout applies to this element, which the host captured earlier.
+    status_result(unsafe { window.set_messaging_timeout(0.2) })?;
+    read_window_frame(window)
+}
+
+/// Read the position and positive size of a caller-owned window in one query.
+///
+/// Coordinates use the primary display's top-left origin. The caller's
+/// messaging timeout stays in effect for this query.
+pub fn read_window_frame(window: &AXUIElement) -> Result<Rect, AccessibilityError> {
+    let position = CFString::from_static_str(POSITION);
+    let size = CFString::from_static_str(SIZE);
+    let attributes = CFArray::from_objects(&[&*position, &*size]);
+    let mut values: *const CFArray = std::ptr::null();
+    // The array contains CFStrings and the output pointer remains writable.
+    let status = unsafe {
+        window.copy_multiple_attribute_values(
+            attributes.as_opaque(),
+            AXCopyMultipleAttributeOptions::StopOnError,
+            NonNull::from(&mut values),
+        )
+    };
+    status_result(status)?;
+    let values =
+        NonNull::new(values.cast_mut()).ok_or(AccessibilityError::InvalidAccessibilityValue)?;
+    // A successful copy transfers an owned array of Core Foundation values.
+    let values = unsafe { CFRetained::from_raw(values.cast::<CFArray<CFType>>()) };
+    read_frame_values(&values)
+}
+
+fn read_frame_values(values: &CFArray<CFType>) -> Result<Rect, AccessibilityError> {
+    let invalid = AccessibilityError::InvalidAccessibilityValue;
+    if values.len() != 2 {
+        return Err(invalid);
+    }
+    let axis = |index| {
+        values
+            .get(index)
+            .and_then(|value| value.downcast::<AXValue>().ok())
+            .ok_or(invalid)
+    };
+    let position = axis(0)?;
+    let size = axis(1)?;
+    let size = dimensions(&size)?;
+    if size.width <= 0.0 || size.height <= 0.0 {
+        return Err(invalid);
+    }
+    Ok(rect(CGRect::new(point(&position)?, size)))
+}
+
+pub(super) fn write_captured_frame(
+    window: &AXUIElement,
+    current: Rect,
+    destination: Rect,
+) -> Result<(), AccessibilityError> {
+    write_changed_frame(
+        current,
+        destination,
+        |name| is_settable(window, name),
+        |name, value| set_attribute(window, name, value),
+    )
+}
+
+fn is_settable(window: &AXUIElement, name: &'static str) -> Result<bool, AccessibilityError> {
+    let name = CFString::from_static_str(name);
+    let mut settable = 0;
+    // The output pointer remains writable throughout the call.
+    let status = unsafe { window.is_attribute_settable(&name, NonNull::from(&mut settable)) };
+    status_result(status).map(|()| settable != 0)
+}
+
+fn set_attribute(
+    window: &AXUIElement,
+    name: &'static str,
+    value: &AXValue,
+) -> Result<(), AccessibilityError> {
+    let name = CFString::from_static_str(name);
+    // The attribute name and typed value remain valid throughout the call.
+    status_result(unsafe { window.set_attribute_value(&name, value) })
 }
 
 fn status_result(status: AXError) -> Result<(), AccessibilityError> {
@@ -166,23 +241,12 @@ fn write_frame(
     frame: Rect,
     resize: bool,
     size_is_settable: impl FnOnce() -> Result<bool, AccessibilityError>,
-    mut set: impl FnMut(&'static str, &AXValue) -> Result<(), AccessibilityError>,
+    set: impl FnMut(&'static str, &AXValue) -> Result<(), AccessibilityError>,
 ) -> Result<(), AccessibilityError> {
     let frame = CGRectStandardize(cg_rect(frame));
-    if !frame.origin.x.is_finite() || !frame.origin.y.is_finite() {
-        return Err(AccessibilityError::InvalidAccessibilityValue);
-    }
-    // AXValueCreate copies the CGPoint using its matching type.
-    let position =
-        unsafe { AXValue::new(AXValueType::CGPoint, NonNull::from(&frame.origin).cast()) }
-            .ok_or(AccessibilityError::InvalidAccessibilityValue)?;
+    let position = position_value(frame.origin)?;
     let size = if resize {
-        if !frame.size.width.is_finite() || !frame.size.height.is_finite() {
-            return Err(AccessibilityError::InvalidAccessibilityValue);
-        }
-        // AXValueCreate copies the CGSize using its matching type.
-        let value = unsafe { AXValue::new(AXValueType::CGSize, NonNull::from(&frame.size).cast()) }
-            .ok_or(AccessibilityError::InvalidAccessibilityValue)?;
+        let value = size_value(frame.size)?;
         // A failed capability query is inconclusive. Only a known read-only size blocks the move.
         if size_is_settable() == Ok(false) {
             return Err(AccessibilityError::Native(AXError::AttributeUnsupported));
@@ -191,9 +255,58 @@ fn write_frame(
     } else {
         None
     };
-    set(POSITION, &position)?;
+    write_values(Some(&position), size.as_deref(), set)
+}
+
+fn write_changed_frame(
+    current: Rect,
+    destination: Rect,
+    mut settable: impl FnMut(&'static str) -> Result<bool, AccessibilityError>,
+    set: impl FnMut(&'static str, &AXValue) -> Result<(), AccessibilityError>,
+) -> Result<(), AccessibilityError> {
+    let current = cg_rect(current);
+    let destination = cg_rect(destination);
+    let moves = destination.origin != current.origin;
+    let resizes = destination.size != current.size;
+    // Reject a failed capability check before changing either attribute.
+    if (moves && !settable(POSITION)?) || (resizes && !settable(SIZE)?) {
+        return Err(AccessibilityError::Native(AXError::AttributeUnsupported));
+    }
+    let position = moves
+        .then(|| position_value(destination.origin))
+        .transpose()?;
+    let size = resizes.then(|| size_value(destination.size)).transpose()?;
+    write_values(position.as_deref(), size.as_deref(), set)
+}
+
+fn position_value(position: CGPoint) -> Result<CFRetained<AXValue>, AccessibilityError> {
+    if !position.x.is_finite() || !position.y.is_finite() {
+        return Err(AccessibilityError::InvalidAccessibilityValue);
+    }
+    // AXValueCreate copies the CGPoint using its matching type.
+    unsafe { AXValue::new(AXValueType::CGPoint, NonNull::from(&position).cast()) }
+        .ok_or(AccessibilityError::InvalidAccessibilityValue)
+}
+
+fn size_value(size: CGSize) -> Result<CFRetained<AXValue>, AccessibilityError> {
+    if !size.width.is_finite() || !size.height.is_finite() {
+        return Err(AccessibilityError::InvalidAccessibilityValue);
+    }
+    // AXValueCreate copies the CGSize using its matching type.
+    unsafe { AXValue::new(AXValueType::CGSize, NonNull::from(&size).cast()) }
+        .ok_or(AccessibilityError::InvalidAccessibilityValue)
+}
+
+fn write_values(
+    position: Option<&AXValue>,
+    size: Option<&AXValue>,
+    mut set: impl FnMut(&'static str, &AXValue) -> Result<(), AccessibilityError>,
+) -> Result<(), AccessibilityError> {
+    if let Some(position) = position {
+        set(POSITION, position)?;
+    }
     if let Some(size) = size {
-        set(SIZE, &size)?;
+        set(SIZE, size)?;
     }
     Ok(())
 }
@@ -273,5 +386,115 @@ mod tests {
             Err(error)
         );
         assert_eq!(attributes, [POSITION]);
+    }
+
+    #[test]
+    fn captured_frame_requires_two_typed_values_and_positive_dimensions() {
+        let position = position_value(CGPoint::new(10.0, 20.0)).unwrap();
+        let size = size_value(CGSize::new(240.0, 180.0)).unwrap();
+        let invalid_size = size_value(CGSize::new(0.0, 180.0)).unwrap();
+        let values = CFArray::<CFType>::from_objects(&[&position, &size]);
+        assert_eq!(
+            read_frame_values(&values),
+            Ok(Rect {
+                x: 10.0,
+                y: 20.0,
+                width: 240.0,
+                height: 180.0,
+            })
+        );
+        for values in [
+            CFArray::<CFType>::from_objects(&[&position]),
+            CFArray::<CFType>::from_objects(&[&size, &position]),
+            CFArray::<CFType>::from_objects(&[&position, &invalid_size]),
+        ] {
+            assert_eq!(
+                read_frame_values(&values),
+                Err(AccessibilityError::InvalidAccessibilityValue)
+            );
+        }
+    }
+
+    #[test]
+    fn captured_frame_checks_both_capabilities_before_any_write() {
+        let current = Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 240.0,
+            height: 180.0,
+        };
+        let destination = Rect {
+            x: 20.0,
+            width: 120.0,
+            ..current
+        };
+        for (response, expected) in [
+            (Ok(false), AXError::AttributeUnsupported),
+            (
+                Err(AccessibilityError::Native(AXError::CannotComplete)),
+                AXError::CannotComplete,
+            ),
+        ] {
+            let mut checked = vec![];
+            let result = write_changed_frame(
+                current,
+                destination,
+                |name| {
+                    checked.push(name);
+                    if name == POSITION { Ok(true) } else { response }
+                },
+                |_, _| panic!("no write when a required attribute cannot be changed"),
+            );
+            assert_eq!(checked, [POSITION, SIZE]);
+            assert_eq!(result, Err(AccessibilityError::Native(expected)));
+        }
+    }
+
+    #[test]
+    fn captured_frame_checks_and_writes_only_changed_attributes() {
+        let current = Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 240.0,
+            height: 180.0,
+        };
+        let moved = Rect { x: 20.0, ..current };
+        let resized = Rect {
+            width: 120.0,
+            ..current
+        };
+        let moved_and_resized = Rect {
+            x: moved.x,
+            ..resized
+        };
+        for (destination, attributes) in [
+            (current, &[][..]),
+            (moved, &[POSITION]),
+            (resized, &[SIZE]),
+            (moved_and_resized, &[POSITION, SIZE]),
+        ] {
+            let mut checked = vec![];
+            let mut written = vec![];
+            let result = write_changed_frame(
+                current,
+                destination,
+                |name| {
+                    checked.push(name);
+                    Ok(true)
+                },
+                |name, value| {
+                    written.push(name);
+                    if name == POSITION {
+                        assert_eq!(point(value), Ok(cg_rect(destination).origin));
+                    } else {
+                        assert_eq!(dimensions(value), Ok(cg_rect(destination).size));
+                    }
+                    Ok(())
+                },
+            );
+            assert_eq!(result, Ok(()));
+            assert_eq!(checked, attributes);
+            assert_eq!(written, attributes);
+        }
     }
 }

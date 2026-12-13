@@ -1,14 +1,14 @@
-//! Native macOS window queries and focused window placement.
+//! Native macOS window queries and placement.
 #![cfg(target_os = "macos")]
 
 mod accessibility;
 mod placement;
 
-pub use accessibility::AccessibilityError;
+pub use accessibility::{AccessibilityError, read_window_frame};
 pub use objc2::MainThreadMarker;
-pub use objc2_application_services::AXError;
+pub use objc2_application_services::{AXError, AXUIElement};
 pub use placement::{
-    DisplayFallback, WindowPlacementError, move_focused_window, place_focused_window,
+    DisplayFallback, WindowPlacementError, move_focused_window, place_focused_window, place_window,
 };
 
 use objc2_app_kit::NSRunningApplication;

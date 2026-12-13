@@ -37,7 +37,7 @@ public struct WindowPlacementRequest: Equatable, Hashable, Sendable {
       inset: value.inset)
   }
 
-  var nativeValue: WindowManagementPlacementRequest {
+  package var nativeValue: WindowManagementPlacementRequest {
     .init(
       placement: placement.nativeValue, display: display.nativeValue,
       area: area == .full ? 1 : 0, inset: inset)
