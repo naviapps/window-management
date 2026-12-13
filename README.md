@@ -15,13 +15,14 @@ onboarding, product policy, persistence and UI.
 
 ### Swift
 
-Add the published Swift package. Select `WindowManagement` for values and
-codecs or `WindowManagementMacOS` for native macOS control.
-SwiftPM downloads and verifies the release framework.
+Check out the desired SDK revision and run `mise exec -- make prepare-native`
+after installing the [development tools](#setup-and-checks). From your Swift
+package, use a local dependency on that checkout. Select `WindowManagement`
+for values and codecs or `WindowManagementMacOS` for native macOS control.
 Existing revisions that bundle the framework can still be consumed by their
 original Git pins.
 
-A Swift 6.3 client on macOS 26 can use this manifest.
+A Swift 6.3 client on macOS 26 can use this manifest with the SDK in a sibling directory.
 
 ```swift
 // swift-tools-version: 6.3
@@ -31,7 +32,7 @@ let package = Package(
   name: "WindowClient",
   platforms: [.macOS(.v26)],
   dependencies: [
-    .package(url: "https://github.com/naviapps/window-management", exact: "0.1.0")
+    .package(path: "../window-management")
   ],
   targets: [
     .executableTarget(
@@ -44,8 +45,8 @@ let package = Package(
 )
 ```
 
-Place client code under `Sources/WindowClient/`. The SDK has no Swift package
-dependencies.
+Place client code under `Sources/WindowClient/`. This package has no external
+Swift package dependencies. Build the native runtime before resolving the package.
 
 ### Rust
 
@@ -273,9 +274,6 @@ mise exec -- make check
 
 Fetching prepares the Cargo cache for locked offline checks. Use
 `mise exec -- make <target>` so pinned tools remain available in temporary clients.
-To use a locally generated framework in a direct Swift command, run
-`mise exec -- make prepare-native` and set `SDK_TOOLING_LOCAL_FRAMEWORKS=1`
-for that command.
 
 | Target                             | SDK coverage                                                                |
 | ---------------------------------- | --------------------------------------------------------------------------- |
@@ -360,8 +358,7 @@ In an owned ephemeral VM, `OwnedWindowListRuntimeTests` covers fixture-owned win
 ordering, transparent-front-window hits and reads after closure. With
 `WINDOW_MANAGEMENT_RUN_OWNED_CG_TESTS=1`, `VM_RUNNER_OWNED_VM=1` and controller source
 commit/fingerprint variables retained, run
-`SDK_TOOLING_LOCAL_FRAMEWORKS=1 mise exec -- swift test --filter OwnedWindowListRuntimeTests`.
-The fixture records
+`mise exec -- swift test --filter OwnedWindowListRuntimeTests`. The fixture records
 whether WindowServer lists the transparent window and changes no permissions/settings.
 
 On an owned Windows 11 worker, use native Python, Rust and MSVC with the

@@ -12,7 +12,6 @@ check-bindings: lint check-header
 
 check-distribution: build-release test-distribution-tools test-installed-consumers
 
-build build-release test: export SDK_TOOLING_LOCAL_FRAMEWORKS := 1
 build build-release test test-consumer test-c test-installed-consumers: prepare-native
 
 check-header: prepare-native
