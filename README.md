@@ -69,6 +69,11 @@ functions return a display, frame-read, or frame-write error. The host owns
 Accessibility authorization and prompts. Containing-display placement and
 adjacent-display movement read and write the same captured window.
 
+Use `perform_focused_window_command` on the main thread to request close,
+minimize, or toggle full screen. The command resolves the focused window once
+and uses its native Accessibility control. Success acknowledges the request.
+Closing and full-screen transitions can finish later.
+
 ```rust
 use window_management::{DisplayArea, DisplayTarget, Placement, PlacementRequest};
 use window_management_macos::{DisplayFallback, MainThreadMarker, place_focused_window};

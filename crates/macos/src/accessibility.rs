@@ -5,7 +5,7 @@ use objc2_application_services::{
     AXCopyMultipleAttributeOptions, AXError, AXIsProcessTrusted, AXUIElement, AXValue, AXValueType,
 };
 use objc2_core_foundation::{
-    CFArray, CFRetained, CFString, CFType, CGPoint, CGRect, CGSize, ConcreteType,
+    CFArray, CFBoolean, CFRetained, CFString, CFType, CGPoint, CGRect, CGSize, ConcreteType,
 };
 use objc2_core_graphics::CGRectStandardize;
 use window_management::Rect;
@@ -14,6 +14,8 @@ use crate::{cg_rect, rect};
 
 const POSITION: &str = "AXPosition";
 const SIZE: &str = "AXSize";
+const MINIMIZED: &str = "AXMinimized";
+const FULL_SCREEN: &str = "AXFullScreen";
 
 /// Why a native Accessibility window could not be acquired, read, or changed.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -22,6 +24,7 @@ pub enum AccessibilityError {
     ApplicationUnavailable,
     WindowUnavailable,
     InvalidAccessibilityValue,
+    UnsupportedOperation,
     Native(AXError),
 }
 
@@ -33,6 +36,9 @@ impl fmt::Display for AccessibilityError {
             Self::WindowUnavailable => f.write_str("The focused window is unavailable"),
             Self::InvalidAccessibilityValue => {
                 f.write_str("Accessibility returned an invalid value")
+            }
+            Self::UnsupportedOperation => {
+                f.write_str("The window does not support the Accessibility operation")
             }
             Self::Native(error) => write!(f, "Accessibility returned error {}", error.0),
         }
@@ -46,33 +52,107 @@ pub(super) trait FrameWindow {
     fn write_frame(&self, frame: Rect, resize: bool) -> Result<(), AccessibilityError>;
 }
 
-struct FocusedWindow(CFRetained<AXUIElement>);
+pub(super) struct FocusedWindow(CFRetained<AXUIElement>);
 
-pub(super) fn focused_window(
-    _main: MainThreadMarker,
-) -> Result<impl FrameWindow, AccessibilityError> {
+pub(super) fn focused_window(_main: MainThreadMarker) -> Result<FocusedWindow, AccessibilityError> {
     // This query never requests permissions or shows a prompt.
     if !unsafe { AXIsProcessTrusted() } {
         return Err(AccessibilityError::AccessibilityNotTrusted);
     }
     // The binding adopts the owned reference returned by the system.
     let system = unsafe { AXUIElement::new_system_wide() };
-    let app = element_attribute(&system, "AXFocusedApplication")?
+    let app = optional_attribute::<AXUIElement>(&system, "AXFocusedApplication")?
         .ok_or(AccessibilityError::ApplicationUnavailable)?;
-    let window =
-        element_attribute(&app, "AXFocusedWindow")?.ok_or(AccessibilityError::WindowUnavailable)?;
+    let window = optional_attribute(&app, "AXFocusedWindow")?
+        .ok_or(AccessibilityError::WindowUnavailable)?;
     Ok(FocusedWindow(window))
 }
 
-fn element_attribute(
-    parent: &AXUIElement,
+fn optional_attribute<T: ConcreteType>(
+    element: &AXUIElement,
     name: &'static str,
-) -> Result<Option<CFRetained<AXUIElement>>, AccessibilityError> {
-    match copied_attribute(parent, name) {
+) -> Result<Option<CFRetained<T>>, AccessibilityError> {
+    match copied_attribute(element, name) {
         Err(AccessibilityError::Native(AXError::AttributeUnsupported | AXError::NoValue)) => {
             Ok(None)
         }
         result => result,
+    }
+}
+
+/// A native command for the window that is focused when the request begins.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FocusedWindowCommand {
+    Close,
+    Minimize,
+    ToggleFullScreen,
+}
+
+/// Requests a command on one captured Accessibility window from the main thread.
+///
+/// This function checks authorization without prompting. A successful close or
+/// full-screen request means the window accepted it. The application controls
+/// when it finishes, including whether it shows a save prompt.
+pub fn perform_focused_window_command(
+    main: MainThreadMarker,
+    command: FocusedWindowCommand,
+) -> Result<(), AccessibilityError> {
+    perform_window_command(&focused_window(main)?, command)
+}
+
+trait CommandWindow {
+    type CloseButton;
+
+    fn close_button(&self) -> Result<Option<Self::CloseButton>, AccessibilityError>;
+    fn press(&self, button: &Self::CloseButton) -> AXError;
+    fn full_screen(&self) -> Result<Option<bool>, AccessibilityError>;
+    fn set_boolean(&self, attribute: &'static str, value: bool) -> Result<(), AccessibilityError>;
+}
+
+fn perform_window_command(
+    window: &impl CommandWindow,
+    command: FocusedWindowCommand,
+) -> Result<(), AccessibilityError> {
+    match command {
+        FocusedWindowCommand::Close => {
+            let button = window
+                .close_button()?
+                .ok_or(AccessibilityError::UnsupportedOperation)?;
+            match window.press(&button) {
+                AXError::ActionUnsupported => Err(AccessibilityError::UnsupportedOperation),
+                status => status_result(status),
+            }
+        }
+        FocusedWindowCommand::Minimize => window.set_boolean(MINIMIZED, true),
+        FocusedWindowCommand::ToggleFullScreen => {
+            let is_full_screen = window
+                .full_screen()?
+                .ok_or(AccessibilityError::UnsupportedOperation)?;
+            window.set_boolean(FULL_SCREEN, !is_full_screen)
+        }
+    }
+}
+
+impl CommandWindow for FocusedWindow {
+    type CloseButton = CFRetained<AXUIElement>;
+
+    fn close_button(&self) -> Result<Option<Self::CloseButton>, AccessibilityError> {
+        optional_attribute(&self.0, "AXCloseButton")
+    }
+
+    fn press(&self, button: &Self::CloseButton) -> AXError {
+        // The button is retained by this request until the action returns.
+        unsafe { button.perform_action(&CFString::from_static_str("AXPress")) }
+    }
+
+    fn full_screen(&self) -> Result<Option<bool>, AccessibilityError> {
+        Ok(optional_attribute::<CFBoolean>(&self.0, FULL_SCREEN)?
+            .as_deref()
+            .map(CFBoolean::value))
+    }
+
+    fn set_boolean(&self, attribute: &'static str, value: bool) -> Result<(), AccessibilityError> {
+        set_attribute(&self.0, attribute, CFBoolean::new(value))
     }
 }
 
@@ -196,7 +276,7 @@ fn is_settable(window: &AXUIElement, name: &'static str) -> Result<bool, Accessi
 fn set_attribute(
     window: &AXUIElement,
     name: &'static str,
-    value: &AXValue,
+    value: &CFType,
 ) -> Result<(), AccessibilityError> {
     let name = CFString::from_static_str(name);
     // The attribute name and typed value remain valid throughout the call.
@@ -314,6 +394,7 @@ fn write_values(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::RefCell;
 
     const FRAME: Rect = Rect {
         x: 11.0,
@@ -321,6 +402,158 @@ mod tests {
         width: -10.0,
         height: -20.0,
     };
+
+    #[derive(Debug, PartialEq)]
+    enum CommandCall {
+        ReadCloseButton,
+        Press(u32),
+        ReadFullScreen,
+        SetBoolean(&'static str, bool),
+    }
+
+    struct CommandProbe {
+        button: Option<u32>,
+        press: AXError,
+        full_screen: Result<Option<bool>, AccessibilityError>,
+        write: Result<(), AccessibilityError>,
+        calls: RefCell<Vec<CommandCall>>,
+    }
+
+    impl Default for CommandProbe {
+        fn default() -> Self {
+            Self {
+                button: Some(17),
+                press: AXError::Success,
+                full_screen: Ok(Some(false)),
+                write: Ok(()),
+                calls: RefCell::default(),
+            }
+        }
+    }
+
+    impl CommandWindow for CommandProbe {
+        type CloseButton = u32;
+
+        fn close_button(&self) -> Result<Option<Self::CloseButton>, AccessibilityError> {
+            self.calls.borrow_mut().push(CommandCall::ReadCloseButton);
+            Ok(self.button)
+        }
+
+        fn press(&self, button: &Self::CloseButton) -> AXError {
+            self.calls.borrow_mut().push(CommandCall::Press(*button));
+            self.press
+        }
+
+        fn full_screen(&self) -> Result<Option<bool>, AccessibilityError> {
+            self.calls.borrow_mut().push(CommandCall::ReadFullScreen);
+            self.full_screen
+        }
+
+        fn set_boolean(
+            &self,
+            attribute: &'static str,
+            value: bool,
+        ) -> Result<(), AccessibilityError> {
+            self.calls
+                .borrow_mut()
+                .push(CommandCall::SetBoolean(attribute, value));
+            self.write
+        }
+    }
+
+    #[test]
+    fn close_only_presses_the_captured_button_and_preserves_ax_failure() {
+        for (press, result) in [
+            (AXError::Success, Ok(())),
+            (
+                AXError::ActionUnsupported,
+                Err(AccessibilityError::UnsupportedOperation),
+            ),
+            (
+                AXError::CannotComplete,
+                Err(AccessibilityError::Native(AXError::CannotComplete)),
+            ),
+        ] {
+            let window = CommandProbe {
+                press,
+                ..CommandProbe::default()
+            };
+            assert_eq!(
+                perform_window_command(&window, FocusedWindowCommand::Close),
+                result
+            );
+            assert_eq!(
+                *window.calls.borrow(),
+                [CommandCall::ReadCloseButton, CommandCall::Press(17)]
+            );
+        }
+        let window = CommandProbe {
+            button: None,
+            ..CommandProbe::default()
+        };
+        assert_eq!(
+            perform_window_command(&window, FocusedWindowCommand::Close),
+            Err(AccessibilityError::UnsupportedOperation)
+        );
+        assert_eq!(*window.calls.borrow(), [CommandCall::ReadCloseButton]);
+    }
+
+    #[test]
+    fn minimize_sets_only_the_minimized_flag() {
+        let error = Err(AccessibilityError::Native(AXError::AttributeUnsupported));
+        let window = CommandProbe {
+            write: error,
+            ..CommandProbe::default()
+        };
+        assert_eq!(
+            perform_window_command(&window, FocusedWindowCommand::Minimize),
+            error
+        );
+        assert_eq!(
+            *window.calls.borrow(),
+            [CommandCall::SetBoolean(MINIMIZED, true)]
+        );
+    }
+
+    #[test]
+    fn full_screen_toggles_once_and_never_writes_an_unavailable_or_invalid_state() {
+        let write = Err(AccessibilityError::Native(AXError::CannotComplete));
+        for state in [false, true] {
+            let window = CommandProbe {
+                full_screen: Ok(Some(state)),
+                write,
+                ..CommandProbe::default()
+            };
+            assert_eq!(
+                perform_window_command(&window, FocusedWindowCommand::ToggleFullScreen),
+                write
+            );
+            assert_eq!(
+                *window.calls.borrow(),
+                [
+                    CommandCall::ReadFullScreen,
+                    CommandCall::SetBoolean(FULL_SCREEN, !state)
+                ]
+            );
+        }
+        for (full_screen, error) in [
+            (Ok(None), AccessibilityError::UnsupportedOperation),
+            (
+                Err(AccessibilityError::InvalidAccessibilityValue),
+                AccessibilityError::InvalidAccessibilityValue,
+            ),
+        ] {
+            let window = CommandProbe {
+                full_screen,
+                ..CommandProbe::default()
+            };
+            assert_eq!(
+                perform_window_command(&window, FocusedWindowCommand::ToggleFullScreen),
+                Err(error)
+            );
+            assert_eq!(*window.calls.borrow(), [CommandCall::ReadFullScreen]);
+        }
+    }
 
     #[test]
     fn read_only_size_blocks_both_writes() {

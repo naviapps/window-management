@@ -1,10 +1,12 @@
-//! Native macOS window queries and placement.
+//! Native macOS window queries and control.
 #![cfg(target_os = "macos")]
 
 mod accessibility;
 mod placement;
 
-pub use accessibility::{AccessibilityError, read_window_frame};
+pub use accessibility::{
+    AccessibilityError, FocusedWindowCommand, perform_focused_window_command, read_window_frame,
+};
 pub use objc2::MainThreadMarker;
 pub use objc2_application_services::{AXError, AXUIElement};
 pub use placement::{
