@@ -42,8 +42,7 @@ public struct WindowHitTester: WindowHitTesting, Sendable {
     request: WindowListRequest = .onScreenWindows,
     listProvider: (any WindowListProviding)?,
     pointTransform: @escaping @Sendable (CGPoint) -> CGPoint = { $0 },
-    ownerBundleIdentifierProvider: any WindowOwnerBundleIdentifierProviding =
-      NSRunningApplicationBundleIdentifierProvider(),
+    ownerBundleIdentifierProvider: (any WindowOwnerBundleIdentifierProviding)? = nil,
     filter: WindowSnapshotFilter = .init(),
     windowLayers: Set<CGWindowLevel> = [0]
   ) {

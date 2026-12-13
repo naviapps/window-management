@@ -9,9 +9,9 @@ public struct WindowSnapshotQuery: WindowSnapshotProviding, WindowSnapshotResolv
   private let native: NativeWindowList
 
   /// Creates a system-backed window snapshot query.
+  /// The native resolver supplies owner bundle identifiers when no provider is given.
   public init(
-    ownerBundleIdentifierProvider: any WindowOwnerBundleIdentifierProviding =
-      NSRunningApplicationBundleIdentifierProvider(),
+    ownerBundleIdentifierProvider: (any WindowOwnerBundleIdentifierProviding)? = nil,
     filter: WindowSnapshotFilter = .init(),
     limit: WindowSnapshotQueryLimit = .allMatchingWindows
   ) {
@@ -29,8 +29,7 @@ public struct WindowSnapshotQuery: WindowSnapshotProviding, WindowSnapshotResolv
       .window($0)
     },
     listProvider: (any WindowListProviding)?,
-    ownerBundleIdentifierProvider: any WindowOwnerBundleIdentifierProviding =
-      NSRunningApplicationBundleIdentifierProvider(),
+    ownerBundleIdentifierProvider: (any WindowOwnerBundleIdentifierProviding)? = nil,
     filter: WindowSnapshotFilter = .init(),
     limit: WindowSnapshotQueryLimit = .allMatchingWindows
   ) {

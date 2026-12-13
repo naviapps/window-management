@@ -16,12 +16,12 @@ struct NativeWindowList: Sendable {
 
   init(
     filter: WindowSnapshotFilter, levels: Set<CGWindowLevel> = [0],
-    provider: (any WindowListProviding)?, owner: any WindowOwnerBundleIdentifierProviding
+    provider: (any WindowListProviding)?, owner: (any WindowOwnerBundleIdentifierProviding)?
   ) {
     self.filter = filter
     self.levels = Array(levels)
     self.provider = provider
-    self.owner = owner is NSRunningApplicationBundleIdentifierProvider ? nil : owner
+    self.owner = owner
   }
 
   func snapshots(
@@ -51,13 +51,14 @@ struct NativeWindowList: Sendable {
       selection: selection, options: request.options.rawValue,
       relative_window_identifier: request.windowIdentifier,
       target_window_identifier: target ?? 0, x: point.x, y: point.y)
-    let callbacks = Callbacks(owner: owner, transform: transform)
+    let callbacks =
+      owner != nil || transform != nil ? Callbacks(owner: owner, transform: transform) : nil
     let result = withExtendedLifetime((source, callbacks)) {
       levels.withUnsafeBufferPointer { levels in
         window_management_macos_window_list(
           options, filter, levels.baseAddress, levels.count,
           source.map { UnsafeRawPointer(Unmanaged.passUnretained($0).toOpaque()) },
-          UnsafeRawPointer(Unmanaged.passUnretained(callbacks).toOpaque()),
+          callbacks.map { UnsafeRawPointer(Unmanaged.passUnretained($0).toOpaque()) },
           owner == nil ? nil : resolveOwner, transform == nil ? nil : transformPoint)
       }
     }
