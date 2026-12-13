@@ -97,7 +97,8 @@ declared minimum.
 
 ### C
 
-The native ABI is 10. Keep headers and native libraries from the same SDK build.
+Check `WINDOW_MANAGEMENT_ABI_VERSION` and use headers and native libraries
+from the same SDK build.
 `window_management_macos_window_list` returns owned JSON for visible windows,
 point hits, a known window, or its owner PID. A null result means the system list
 is unavailable. Destroy a result with `window_management_json_destroy`.
@@ -109,6 +110,11 @@ with `WINDOW_MANAGEMENT_MACOS_FOCUSED_WINDOW_CLOSE`,
 `WINDOW_MANAGEMENT_MACOS_FOCUSED_WINDOW_MINIMIZE`, or
 `WINDOW_MANAGEMENT_MACOS_FOCUSED_WINDOW_TOGGLE_FULL_SCREEN`.
 The generated header documents the status codes and thread requirements.
+
+`window_management_macos_capture_window` finds an Accessibility window at the
+given point. Its callbacks run synchronously. A hit returns a retained
+`AXUIElement` and its owner PID. Release the element with `CFRelease`. A miss
+returns a null element and zero PID.
 
 `window_management_macos_place_window` applies a typed placement request to an
 existing `AXUIElement`. Call it on the main thread and retain the element through
@@ -175,8 +181,10 @@ func placeFocusedWindow() throws {
 ```
 
 Use `WindowPlacer.moveFocusedWindow` for an adjacent-display move and
-`FocusedWindowCommand` for close, minimize, and full-screen requests. For an
-existing AX element, use [captured window placement](docs/swift-macos.md#placing-a-captured-window).
+`FocusedWindowCommand` for close, minimize, and full-screen requests. For the
+window at a point, use
+[Accessibility window capture](docs/swift-macos.md#capturing-a-window-at-a-point)
+then [place the captured window](docs/swift-macos.md#placing-a-captured-window).
 See the [Swift migration guide](docs/swift-macos.md#migrating-swift-window-control)
 for the retired controller and provider APIs.
 

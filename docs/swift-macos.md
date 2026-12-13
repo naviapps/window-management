@@ -5,6 +5,7 @@ Accessibility operations backed by Rust.
 
 - `WindowSnapshotQuery` for Core Graphics window-list snapshots.
 - `WindowHitTester` for Core Graphics window-list hit testing.
+- `AccessibilityWindowCapture` for the live Accessibility window at a point.
 - `AppKitDisplayProvider` for current display geometry in AppKit coordinates.
 - `WindowPlacer` for focused-window placement and movement or placement of a captured window.
 - `FocusedWindowCommand` for close, minimize and full-screen requests.
@@ -99,6 +100,22 @@ the current Boolean and writes its inverse to the same window. Missing close
 support or full-screen state produces an error. A successful request means
 the window accepted it. The target application controls prompts, saving, and
 when the resulting transition completes.
+
+## Capturing a window at a point
+
+Use `AccessibilityWindowCapture.capture(at:excludingProcessIdentifier:messagingTimeout:shouldContinue:acceptsOwner:)`
+to get a live Accessibility element and its owner PID. Supply a point in
+Accessibility coordinates, with the origin at the primary display's top-left
+corner. The element must be a window or resolve to a top-level window in the
+same process. The window's frame must contain the point. The lookup leaves
+sheets and drawers ineligible and checks Accessibility trust without prompting.
+
+The call runs synchronously on the caller's thread. The messaging timeout in
+seconds applies to the queried Accessibility elements. Use `shouldContinue`
+to enforce a deadline between queries and `acceptsOwner` to check the hit
+process before resolving its window. A timeout budget cannot interrupt an
+Accessibility call in progress. The host controls worker admission and
+rechecks the captured application identity before deferred placement.
 
 ## Placing a captured window
 

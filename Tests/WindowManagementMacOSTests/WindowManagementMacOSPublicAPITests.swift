@@ -24,6 +24,20 @@ final class WindowManagementMacOSPublicAPITests: XCTestCase {
     assertSendableValue(FocusedWindowCommand.toggleFullScreen)
   }
 
+  func testAccessibilityCaptureRejectsAnInvalidPointBeforeInvokingEitherCallback() {
+    XCTAssertNil(
+      AccessibilityWindowCapture.capture(
+        at: CGPoint(x: CGFloat.nan, y: 0), messagingTimeout: 0.016,
+        shouldContinue: {
+          XCTFail("Unexpected deadline query")
+          return true
+        },
+        acceptsOwner: { _ in
+          XCTFail("Unexpected owner query")
+          return true
+        }))
+  }
+
   func testAppKitHitTestingAndSnapshotQueriesAreUsableFromPublicImport() {
     let defaultHitTester: any WindowHitTesting = WindowHitTester()
     let configuredHitTester: any WindowHitTesting = WindowHitTester(

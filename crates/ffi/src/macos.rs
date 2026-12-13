@@ -13,6 +13,68 @@ unsafe fn borrowed_window<'a>(
         .and_then(objc2_core_foundation::CFType::downcast_ref)
 }
 
+#[repr(C)]
+pub struct MacOSCapturedWindow {
+    /// An owned (+1) AXUIElement, or null on a miss.
+    pub window: *const c_void,
+    pub process_identifier: i32,
+}
+
+/// Capture the Accessibility window at a point in primary-display top-left
+/// coordinates. The caller owns any deadline. The per-element
+/// messaging timeout is expressed in seconds. A zero excluded_pid excludes no
+/// process. A hit owns one Core Foundation reference. Release it with CFRelease.
+/// A miss returns a null window and zero PID. The operation does not prompt.
+///
+/// # Safety
+/// Callback functions and context must remain valid throughout the call. They
+/// run synchronously on the caller's thread. Callbacks return zero to reject.
+/// A null callback accepts unconditionally. Cancellation cannot interrupt an
+/// in-progress Accessibility call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn window_management_macos_capture_window(
+    x: f64,
+    y: f64,
+    excluded_pid: i32,
+    messaging_timeout: f32,
+    context: *const c_void,
+    should_continue: Option<unsafe extern "C" fn(*const c_void) -> u32>,
+    accepts_owner: Option<unsafe extern "C" fn(*const c_void, i32) -> u32>,
+) -> MacOSCapturedWindow {
+    #[cfg(not(target_os = "macos"))]
+    let _ = (
+        x,
+        y,
+        excluded_pid,
+        messaging_timeout,
+        context,
+        should_continue,
+        accepts_owner,
+    );
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_core_foundation::CFRetained;
+        use window_management_macos::capture_accessibility_window;
+
+        if let Some((window, process_identifier)) = capture_accessibility_window(
+            (x, y),
+            excluded_pid,
+            messaging_timeout,
+            || should_continue.is_none_or(|callback| unsafe { callback(context) } != 0),
+            |pid| accepts_owner.is_none_or(|callback| unsafe { callback(context, pid) } != 0),
+        ) {
+            return MacOSCapturedWindow {
+                window: CFRetained::into_raw(window).as_ptr().cast(),
+                process_identifier,
+            };
+        }
+    }
+    MacOSCapturedWindow {
+        window: std::ptr::null(),
+        process_identifier: 0,
+    }
+}
+
 #[allow(dead_code)] // Keep the full status set in the portable header.
 #[repr(C)]
 pub enum MacOSPlacementStatus {

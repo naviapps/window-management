@@ -64,6 +64,9 @@ static void check_windows_requests(void) {
 }
 
 static void check_captured_window_placement(void) {
+    const WindowManagementMacOSCapturedWindow miss =
+        window_management_macos_capture_window(NAN, 0, 0, 0.016f, NULL, NULL, NULL);
+    assert(miss.window == NULL && miss.process_identifier == 0);
     const WindowManagementPlacementRequest placement = {0};
     const WindowManagementRectResult frame = window_management_macos_captured_window_frame(NULL);
     assert(frame.code == 1 && frame.frame.x == 0 && frame.frame.y == 0 &&

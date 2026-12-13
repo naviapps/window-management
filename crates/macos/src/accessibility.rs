@@ -156,7 +156,7 @@ impl CommandWindow for FocusedWindow {
     }
 }
 
-fn copied_attribute<T: ConcreteType>(
+pub(super) fn copied_attribute<T: ConcreteType>(
     element: &AXUIElement,
     name: &'static str,
 ) -> Result<Option<CFRetained<T>>, AccessibilityError> {

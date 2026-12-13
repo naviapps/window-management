@@ -49,6 +49,10 @@ struct WindowManagementConsumer {
   @MainActor
   static func main() throws {
     checkPublicConformances()
+    try require(
+      AccessibilityWindowCapture.capture(
+        at: .zero, messagingTimeout: 0) == nil,
+      "The installed Accessibility capture accepted a zero timeout")
     let original = CGRect(x: 20, y: 30, width: 200, height: 120)
     let area = CGRect(x: 0, y: 20, width: 800, height: 560)
     let savedDisplay = Data(
