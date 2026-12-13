@@ -150,25 +150,6 @@ final class WindowSnapshotFilterTests: XCTestCase {
     XCTAssertFalse(filter.includes(makeSnapshot(ownerBundleIdentifier: nil)))
   }
 
-  func testIdentityMatchDistinguishesRejectionAndApplicationRequirements() {
-    let numeric = WindowSnapshotFilter(
-      includedOwnerProcessIdentifiers: [111], includedWindowIdentifiers: [222],
-      excludedWindowIdentifiers: [333])
-    XCTAssertEqual(
-      numeric.matchIdentity(windowIdentifier: 222, ownerProcessIdentifier: 111), .included)
-    XCTAssertEqual(
-      numeric.matchIdentity(windowIdentifier: 222, ownerProcessIdentifier: 333), .excluded)
-    for filter in [
-      WindowSnapshotFilter(includedOwnerApplicationIdentifiers: [""]),
-      WindowSnapshotFilter(
-        excludedOwnerApplicationIdentifiers: [""], excludedWindowIdentifiers: [333]),
-    ] {
-      XCTAssertEqual(
-        filter.matchIdentity(windowIdentifier: 222, ownerProcessIdentifier: 111),
-        .requiresApplicationIdentifier)
-    }
-  }
-
   func testScalarSelectionPreservesOpaqueApplicationIdentifierPresence() {
     let identifier = "日本語😀\0window"
     let filter = WindowSnapshotFilter(includedOwnerApplicationIdentifiers: ["", identifier])

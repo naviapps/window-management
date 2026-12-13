@@ -2,12 +2,6 @@ import CWindowManagement
 import CoreGraphics
 import Foundation
 
-package enum WindowSnapshotIdentityMatch: UInt32 {
-  case excluded = 0
-  case included = 1
-  case requiresApplicationIdentifier = 3
-}
-
 /// Rust-owned include/exclude selection shared by snapshot query adapters.
 public struct WindowSnapshotFilter: Hashable, Sendable, Codable {
   private struct Values: Sendable, Codable {
@@ -45,13 +39,6 @@ public struct WindowSnapshotFilter: Hashable, Sendable, Codable {
   public var excludedOwnerProcessIdentifiers: Set<Int64> { values.excludedOwnerProcessIdentifiers }
   /// Excluded window IDs. Exclusion wins over inclusion.
   public var excludedWindowIdentifiers: Set<UInt64> { values.excludedWindowIdentifiers }
-
-  /// Evaluate identity conditions before resolving optional application metadata.
-  package func matchIdentity(
-    windowIdentifier: CGWindowID, ownerProcessIdentifier: pid_t
-  ) -> WindowSnapshotIdentityMatch {
-    compiled.matchIdentity(window: UInt64(windowIdentifier), process: Int64(ownerProcessIdentifier))
-  }
 
   /// Creates an immutable filter. Native IDs belong to the current platform.
   /// Convert native window and process identifiers to `UInt64` and `Int64` for these sets.
@@ -152,15 +139,6 @@ private final class CompiledWindowFilter: @unchecked Sendable {
   }
   func withOwner<Value>(_ operation: (OpaquePointer) throws -> Value) rethrows -> Value {
     try withExtendedLifetime(self) { try operation(owner) }
-  }
-  func matchIdentity(window: UInt64, process: Int64) -> WindowSnapshotIdentityMatch {
-    withExtendedLifetime(self) {
-      let result = window_management_window_filter_match_identity(owner, window, process)
-      guard let match = WindowSnapshotIdentityMatch(rawValue: result) else {
-        preconditionFailure("Invalid native snapshot identity response")
-      }
-      return match
-    }
   }
   func includes(window: UInt64, process: Int64, application: String?) -> Bool {
     withExtendedLifetime(self) {
