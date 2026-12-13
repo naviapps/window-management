@@ -5,34 +5,27 @@ use std::{
     ptr::{null, null_mut},
 };
 
-use windows_sys::{
-    Win32::{
-        Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM},
-        Graphics::{
-            Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute},
-            Gdi::{
-                BeginPaint, COLOR_WINDOW, DT_CALCRECT, DT_CENTER, DT_WORDBREAK, DrawTextW,
-                EndPaint, FillRect, HBRUSH, HDC, PAINTSTRUCT, SetBkMode, TRANSPARENT, UpdateWindow,
-            },
-        },
-        UI::{
-            HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext},
-            WindowsAndMessaging::{
-                CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DefWindowProcW, DispatchMessageW,
-                GetClientRect, GetMessageW, GetWindowThreadProcessId, MINMAXINFO, MSG,
-                PostQuitMessage, RegisterClassW, SW_SHOW, SetForegroundWindow, SetTimer,
-                ShowWindow, TranslateMessage, WM_DESTROY, WM_GETMINMAXINFO, WM_PAINT,
-                WM_PRINTCLIENT, WM_TIMER, WNDCLASSW, WS_OVERLAPPEDWINDOW,
-            },
+use windows_sys::Win32::{
+    Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM},
+    Graphics::{
+        Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute},
+        Gdi::{
+            BeginPaint, COLOR_WINDOW, DT_CALCRECT, DT_CENTER, DT_WORDBREAK, DrawTextW, EndPaint,
+            FillRect, HBRUSH, HDC, PAINTSTRUCT, SetBkMode, TRANSPARENT, UpdateWindow,
         },
     },
-    core::PCWSTR,
+    System::LibraryLoader::GetModuleHandleW,
+    UI::{
+        HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext},
+        WindowsAndMessaging::{
+            CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DefWindowProcW, DispatchMessageW,
+            GetClientRect, GetMessageW, GetWindowThreadProcessId, MINMAXINFO, MSG, PostQuitMessage,
+            RegisterClassW, SW_SHOW, SetForegroundWindow, SetTimer, ShowWindow, TranslateMessage,
+            WM_CLOSE, WM_DESTROY, WM_GETMINMAXINFO, WM_PAINT, WM_TIMER, WNDCLASSW,
+            WS_OVERLAPPEDWINDOW,
+        },
+    },
 };
-
-#[link(name = "kernel32")]
-unsafe extern "system" {
-    fn GetModuleHandleW(module: PCWSTR) -> HINSTANCE;
-}
 
 const CLOAK_TIMER: usize = 1;
 const WINDOW_BACKGROUND: HBRUSH = (COLOR_WINDOW + 1) as HBRUSH;
@@ -47,6 +40,8 @@ pub fn run() -> io::Result<()> {
         .ok_or_else(|| io::Error::other("Provide the owned absolute ready JSON path."))?;
     let temporary = ready.with_extension("json.tmp");
     let cloak = ready.with_extension("json.cloak");
+    let refuse = ready.with_extension("json.refuse");
+    let refused = ready.with_extension("json.refused");
 
     let mut process = 0;
     let (window, thread) = unsafe {
@@ -137,6 +132,8 @@ pub fn run() -> io::Result<()> {
                 }
                 cloaked = requested;
             }
+        } else if message.hwnd == window && message.message == WM_CLOSE && fs::exists(&refuse)? {
+            fs::write(&refused, b"refused\n")?;
         } else {
             unsafe {
                 TranslateMessage(&message);
@@ -189,10 +186,6 @@ unsafe extern "system" fn window_proc(
             EndPaint(window, &state);
             0
         },
-        WM_PRINTCLIENT => {
-            paint(window, wparam as HDC);
-            0
-        }
         WM_DESTROY => {
             unsafe { PostQuitMessage(0) };
             0

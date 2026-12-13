@@ -1,4 +1,4 @@
-//! The separate process used by the managed Windows desktop acceptance fixture.
+//! The separate process used by the Windows desktop acceptance fixture.
 
 #[cfg(windows)]
 fn main() -> std::io::Result<()> {

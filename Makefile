@@ -1,20 +1,16 @@
 SDK_TOOLING ?= mise run sdk-tooling --
 SWIFT_FLAGS := -Xswiftc -warnings-as-errors
-MANAGED_TEST_DIR := bindings/dotnet/tests/NaviApps.WindowManagement.Tests
-MANAGED_BUILD_DIRS := fixtures/acceptance/windows/host \
-  bindings/dotnet/src/NaviApps.WindowManagement $(MANAGED_TEST_DIR)
-
 .DEFAULT_GOAL := check
 
-.PHONY: check check-source test-managed check-distribution build build-release clean format lint test test-consumer test-installed-consumers native prepare-native native-verify check-header generate-header test-rust test-dotnet test-c test-distribution-tools
+.PHONY: check check-source check-distribution build build-release clean format lint test test-consumer test-installed-consumers native prepare-native native-verify check-header generate-header test-rust test-c test-distribution-tools
 
 check: check-source test test-consumer
 
-check-source: lint check-header test-rust test-managed
+check-source: lint check-header test-rust
 
-check-distribution: build-release test-distribution-tools test-installed-consumers test-dotnet
+check-distribution: build-release test-distribution-tools test-installed-consumers
 
-build build-release test test-consumer test-c test-dotnet test-installed-consumers: prepare-native
+build build-release test test-consumer test-c test-installed-consumers: prepare-native
 
 check-header: prepare-native
 	$(SDK_TOOLING) c-headers check
@@ -26,14 +22,13 @@ build-release:
 	swift build -c release $(SWIFT_FLAGS)
 
 clean:
-	$(SDK_TOOLING) clean .build target .native-build Artifacts fixtures/consumers/swift/.build \
-	  $(foreach dir,$(MANAGED_BUILD_DIRS),$(dir)/bin $(dir)/obj)
+	$(SDK_TOOLING) clean .build target .native-build Artifacts fixtures/consumers/swift/.build
 
 format:
-	$(SDK_TOOLING) quality format --dotnet
+	$(SDK_TOOLING) quality format
 
 lint:
-	$(SDK_TOOLING) quality check --dotnet
+	$(SDK_TOOLING) quality check
 
 test:
 	swift test $(SWIFT_FLAGS)
@@ -59,20 +54,8 @@ test-rust:
 	cargo clippy --workspace --all-targets --locked --offline -- -D warnings
 	cargo test --workspace --locked --offline
 
-test-dotnet:
-	$(SDK_TOOLING) check-binding dotnet
-
 test-c:
 	$(SDK_TOOLING) check-binding c
 
 test-distribution-tools:
 	$(SDK_TOOLING) python -m unittest discover -s distribution/tests -v
-
-ifneq ($(filter check-distribution test-dotnet,$(MAKECMDGOALS)),)
-# The binding fixture builds and runs the same managed test project.
-test-managed: test-dotnet
-else
-# A persistent .NET server can keep Make's jobserver pipe open after the build.
-test-managed:
-	"$${DOTNET_BIN:-dotnet}" build --disable-build-servers --configuration Release $(MANAGED_TEST_DIR)/NaviApps.WindowManagement.Tests.csproj
-endif

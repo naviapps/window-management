@@ -21,18 +21,6 @@ c_fixture = "crates/ffi/tests/c/abi.c"
 
 [checks.bindings]
 abi_fixture = "crates/ffi/tests/c/abi.c"
-dotnet_project = "bindings/dotnet/tests/NaviApps.WindowManagement.Tests/NaviApps.WindowManagement.Tests.csproj"
-windows_x64 = true
-
-[checks.windows_bindings]
-packages = ["window-management-ffi"]
-
-[checks.nuget]
-package_id = "NaviApps.WindowManagement"
-fixtures = [
-  "fixtures/consumers/dotnet/Program.cs",
-]
-windows_x64 = true
 
 [distribution.macos]
 commands = [
@@ -54,20 +42,5 @@ commands = [
     "-s",
     "distribution/tests",
   ],
-  [
-    "sdk-tooling",
-    "windows",
-    "distribution/verify_windows.py",
-    "--skip-desktop",
-    "--native-only",
-  ],
+  ["sdk-tooling", "windows", "distribution/verify_windows.py", "--desktop"],
 ]
-
-[distribution.nuget]
-package_id = "NaviApps.WindowManagement"
-project = "bindings/dotnet/src/NaviApps.WindowManagement/NaviApps.WindowManagement.csproj"
-nuget_config = "bindings/dotnet/NuGet.Config"
-readme = "bindings/dotnet/README.md"
-license = "LICENSE"
-notice_prefix = "ThirdParty"
-verify_headers = true

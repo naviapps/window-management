@@ -2,21 +2,20 @@
 
 # Window geometry, filters and requests
 
-Swift and .NET project the same Rust geometry, snapshot filtering and request
-contracts. For platform control, see the [native macOS guide](swift-macos.md)
+Swift uses Rust geometry, snapshot filtering and request contracts.
+For platform control, see the [native macOS guide](swift-macos.md)
 and [Windows behavior](../README.md#windows-behavior).
 
 ## Overview
 
 Use `WindowSnapshot` and `WindowSnapshotFilter` for window metadata and filtering.
-In Swift, `WindowSnapshotProviding`, `WindowSnapshotResolving`, and
+`WindowSnapshotProviding`, `WindowSnapshotResolving`, and
 `WindowHitTesting` define the provider boundaries. `WindowTarget` identifies
 a window for a control provider.
 
-Swift exposes placement through `WindowPlacementCalculator`, with
+`WindowPlacementCalculator` provides placement calculations, with
 `DisplaySelector` and `DisplayMovement` for display targeting and moves.
-.NET exposes these calculations through `Geometry`. Complete operations use
-`WindowPlacementRequest` and `WindowMoveRequest`.
+Complete operations use `WindowPlacementRequest` and `WindowMoveRequest`.
 
 Snapshot filters compile their immutable include/exclude sets in Rust. A value copy
 retains the native selector, and concurrent queries never mutate it. Numeric conditions
@@ -26,13 +25,11 @@ Numeric filter sets use `Int64` process identifiers and `UInt64` window identifi
 Swift callers passing native `pid_t` or `CGWindowID` values to filter initializers
 convert them with `Int64(process)` or `UInt64(window)` when forming the sets.
 Use `WindowSnapshotFilter.init(jsonData:)` for strict original-byte JSON, shared
-defaults and strict field checks. .NET accepts the corresponding input through
-`WindowSnapshotFilter.FromJsonUtf8`. Application IDs are opaque. Rust sorts, deduplicates,
+defaults and strict field checks. Application IDs are opaque. Rust sorts, deduplicates,
 and matches their exact UTF-8 bytes. Swift takes and returns `[String]` for application IDs,
 preserving distinct spellings through typed construction, `jsonData` and Codable.
 Callers with an existing `Set<String>` can pass `Array(identifiers)` to the initializer.
-Invalid UTF-8 and malformed .NET UTF-16 identifiers are rejected.
-Both Swift properties and canonical JSON use
+Invalid UTF-8 input is rejected. Swift properties and canonical JSON use
 `includedOwnerApplicationIdentifiers` and `excludedOwnerApplicationIdentifiers`.
 Hosts must rename saved `includedOwnerBundleIdentifiers` / `excludedOwnerBundleIdentifiers`
 keys before decoding, preserving their opaque identifier arrays and any unresolved input.
@@ -49,20 +46,19 @@ windows whose centers lie in gaps between displays. Selection uses full display
 bounds, while placement and movement can use visible bounds for the resulting frame.
 Adjacent-display movement keeps the normalized frame when the window is already on
 the only display. A removed display identifier or a window outside all displays follows the
-selected fallback. Swift `DisplaySelector` / .NET `Geometry.SelectDisplay` default to
-first-display fallback, as does the native macOS `WindowPlacer`. Both request
-resolvers default to no fallback. Both selectors use the raw point and ordered
+selected fallback. `DisplaySelector` and native macOS `WindowPlacer` default to
+first-display fallback. Request resolvers default to no fallback.
+Direct selection uses the raw point and ordered
 index for direct selection. Request construction normalizes nonfinite point
 coordinates and negative ordered indexes to zero. Empty display lists never
 resolve. Geometry resolution does not query, select or restore a native window.
-Swift `DisplaySelector.index(containing:in:)` and .NET `Geometry.IndexContainingPoint`
-return the position in deterministic display order, including when input arrives unsorted.
+`DisplaySelector.index(containing:in:)` returns the position in deterministic
+display order, including when input arrives unsorted.
 Display order compares normalized x, y, width, and height, treating signed zeros as the
 same position. Equal frames sort by ascending identifier, with missing identifiers last.
 Equal sort keys retain input order.
-Swift and .NET `Display` values use Rust's finite, standardized full and visible frames
-when constructed or restored from saved display metadata. .NET record updates apply
-the same rule and require the matching native runtime.
+`Display` values use Rust's finite, standardized full and visible frames when
+constructed or restored from saved display metadata.
 Containment and overlap use exact binary coordinates after normalization, and center
 ties use the exact midpoint even when it cannot be represented by a floating-point
 value. Frame normalization and placement output retain their floating-point calculations.
@@ -87,28 +83,25 @@ let snapshot = WindowSnapshot(
 )
 ```
 
-Swift and .NET snapshots normalize saved and newly assigned frames with Rust. The .NET
-snapshot uses the matching native runtime for that projection. Swift `WindowSnapshot.contains`
-and .NET `WindowSnapshot.Contains` test the normalized frame and exclude maximum edges.
-The macOS hit tester and .NET `WindowsDesktop.HitTest` use those bounds and the
-shared snapshot filter while keeping each desktop's native front-to-back order.
-They report a captured snapshot, an unavailable source, or no matching window.
+Swift snapshots normalize saved and newly assigned frames with Rust.
+`WindowSnapshot.contains` tests the normalized frame and excludes maximum edges.
+The macOS hit tester uses those bounds and the shared snapshot filter while
+keeping native front-to-back order. It reports a captured snapshot, an
+unavailable source, or no matching window.
 
 ## Requests and JSON
 
 `WindowPlacementRequest` and `WindowMoveRequest` share Rust validation and normalization
-with .NET `FromJson` / `ToJson`, `Geometry.ResolvePlacement` and `ResolveMovement`.
-Native placers accept those same requests. Normalize direct Rust values before
+with native placers. Normalize direct Rust values before
 serialization; executable geometry always clamps them.
 
-`WindowRequestCodec` and .NET placement and movement `FromJsonUtf8` methods send original
-bytes to Rust before a language decoder can consume duplicate keys. Rust writes both languages'
-normalized request JSON and rejects duplicates, unknown fields and explicit nulls. Omitted display,
-area and inset default to containing-window, visible area and zero. The stored placement
-request key remains `screen`, projected by Swift/Rust `display` and .NET `Display`.
+`WindowRequestCodec` sends original bytes to Rust before a language decoder can
+consume duplicate keys. Rust writes normalized request JSON and rejects
+duplicates, unknown fields and explicit nulls. Omitted display, area and inset
+default to containing-window, visible area and zero. The stored placement
+request key is `screen`, projected by Swift and Rust as `display`.
 JSON round trips preserve finite point coordinates exactly, including signed zero.
 Generic nested Codable cannot recover duplicate keys already consumed by its outer decoder.
-The .NET desktop adapter passes validated request fields directly to the Windows runtime.
 
 ## Responsibility Boundary
 

@@ -1,15 +1,15 @@
 # WindowManagement
 
 Rust-backed window geometry, display selection and native window management.
-Swift/AppKit and .NET adapters share the same deterministic core. Hosts own permission
+Rust, Swift and C clients share the same deterministic core. Hosts own permission
 onboarding, product policy, persistence and UI.
 
 ## Documentation
 
-- [Geometry, filters and requests](docs/swift.md) for Swift and .NET.
+- [Geometry, filters and requests](docs/swift.md) for Swift.
 - [Native macOS queries, hit testing, placement and Accessibility](docs/swift-macos.md).
 - [Windows behavior](#windows-behavior).
-- [Development](#development): setup, checks, native artifacts, packages and owned fixtures.
+- [Development](#development) covers setup, checks, native artifacts and owned fixtures.
 
 ## Installation
 
@@ -122,10 +122,8 @@ C query views borrow their owner. Bindings copy foreign strings and arrays befor
 release. Buffers must remain readable/writable for declared sizes; null/count/alignment
 checks cannot establish arbitrary pointer validity.
 
-### .NET
-
-The [.NET guide](bindings/dotnet/README.md) shows how to restore the combined
-`NaviApps.WindowManagement` package and run its geometry API on .NET 10.
+The [historical .NET guide](https://github.com/naviapps/window-management/blob/8d5b34e033a9bedb87692da1b8fb0b5391f3106d/bindings/dotnet/README.md)
+covers the previous NuGet package.
 
 ## Usage
 
@@ -170,9 +168,9 @@ later, and the target application controls saving data.
 `WindowIdentity` captures HWND, process ID and thread ID. The SDK checks them before
 control and around snapshot sampling. A malformed identity returns `InvalidInput`.
 A captured window that disappeared or changed owners returns `TargetChanged`. These
-checks are best effort because Windows can recycle handles. .NET `SetFrame` returns
-the actual, possibly constrained frame and reports typed `WindowOperationException`
-failures. Rust state commands accept `WindowState::Normal`, `Minimized` or `Maximized`.
+checks are best effort because Windows can recycle handles. Rust `set_frame` returns
+the actual, possibly constrained frame. State commands accept `WindowState::Normal`,
+`Minimized` or `Maximized`.
 Raw operation codes stay at the C boundary. Discovery does not activate windows. State
 commands retain native placement behavior. Maximizing uses the activating `SW_SHOWMAXIMIZED`
 state documented by [Microsoft](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-showwindow).
@@ -180,19 +178,17 @@ Immediate state readback does not wait for application UI work to finish.
 
 Visible enumeration excludes [DWM-cloaked windows](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute),
 including those hidden on other virtual desktops; explicit identity queries can inspect
-them. `foreground_window()` / `WindowsDesktop.GetForegroundWindow()` read the foreground
-window snapshot without activation or keyboard-focus queries. Use `foreground_window_identity()`
-or `WindowsDesktop.GetForegroundWindowIdentity()` to capture only the HWND, process and thread
-for later control. This path samples the foreground handle before and after reading ownership
-and can report `Unavailable` or `TargetChanged`. It reads no title, frame or state, and leaves
-the caller's DPI context unchanged. The former Rust `focused_window()`
-spelling is removed. Windows snapshots supply no application identifier. For
-application-ID filters, pass an opaque identifier to `filter.Includes(snapshot, identifier)`
-or provide an owner resolver to `WindowsDesktop.GetWindows(filter, resolveOwnerApplicationIdentifier)`.
-Rust tests numeric conditions before reading frames, titles or window state. When the
-filter has application conditions, the adapter calls the resolver after native traversal.
-An unresolved owner cannot satisfy an application include set. Both query forms retain
-native z order and require live filters.
+them. `foreground_window()` reads the foreground window snapshot. Use
+`foreground_window_identity()` to capture only the HWND, process and thread for
+later control. It samples the foreground handle on both sides of the ownership
+read and can report `Unavailable` or `TargetChanged`. It leaves the caller's
+DPI context unchanged.
+
+`windows_matching` tests numeric conditions before reading frames, titles or state.
+For application filters, set `defer_application` and resolve opaque identifiers
+in the host after traversal. Pass the resulting identifier to `SnapshotFilter::includes`.
+An unresolved owner cannot satisfy an application include set. Results retain
+native z order.
 
 Windows uses physical virtual-desktop pixels. Point queries sample the pixel at
 each coordinate's floor. This follows the [native rectangle convention](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-getwindowrect)
@@ -201,16 +197,11 @@ commands round coordinates to the nearest pixel and restore the caller's thread 
 context after readback. Placement and adjacent-display movement plan from the captured
 frame and monitor bounds. Title and state are sampled when returning the result.
 
-`WindowsDesktop.HitTest(x, y, filter)` selects the first visible, non-minimized
-top-level window whose bounds contain the point and match the optional filter.
-The native search filters by window and process IDs and stops at its first stable
-match. This overload has no application identifiers. The resolver overload samples
-only numeric matches, then calls the resolver outside the native enumeration until
-one matches the application conditions. A failed enumeration returns
-`SourceUnavailable`. No matching bounds or an invalid point returns
-`NoMatchingWindowAtPoint`. These are values in
-`WindowHitTestResult.MissReason`. A hit provides the captured `Snapshot`.
-`GetWindowAt(x, y)` returns the root of the Win32 input hit at the requested pixel.
+`hit_test` selects the first visible, non-minimized top-level window whose bounds
+contain the point and whose numeric IDs match the filter. It returns `None`
+for an invalid point or absent match. For application filters, take the first
+accepted candidate from the host-filtered `windows_matching` result.
+`window_at` reads the root of the Win32 input hit at the requested pixel.
 
 Windows close requests post an ordinary close after identity validation. Applications
 may prompt, refuse or complete later; there is no process termination, keyboard shortcut
@@ -219,12 +210,12 @@ or replacement-window fallback. macOS command details belong to the
 
 ## Repository layout
 
-`crates/` owns Rust, Windows resources and the C ABI; `Sources/` / `Tests/` own Swift
-source and tests. Managed projects live in `bindings/dotnet/` and independent clients in
-`fixtures/consumers/`. The separate-process Windows desktop fixture lives in
-`fixtures/acceptance/windows/`. The `[native]` section of [`sdk-tooling.toml`](sdk-tooling.toml)
+`crates/` owns Rust, Windows resources and the C ABI. `Sources/` and `Tests/` own Swift
+source and tests. Independent clients live in `fixtures/consumers/`, and
+`fixtures/acceptance/windows/` contains the owned Rust desktop fixture.
+The `[native]` section of [`sdk-tooling.toml`](sdk-tooling.toml)
 selects the framework in `Artifacts/`.
-Upstream notices are retained in `ThirdParty/`. Package and Windows acceptance drivers are in
+Upstream notices are retained in `ThirdParty/`. Distribution and acceptance drivers are in
 `distribution/`.
 
 ## Development
@@ -234,7 +225,7 @@ Upstream notices are retained in `ThirdParty/`. Package and Windows acceptance d
 From the SDK root, use Swift 6.3 or later on macOS 26 or later and mise 2026.10.15
 or later. Review [`mise.toml`](mise.toml) and
 [`rust-toolchain.toml`](rust-toolchain.toml) for developer tools. The SDK Tooling
-revision and NuGet package inputs are declared in [`sdk-tooling.toml`](sdk-tooling.toml).
+revision and native distribution inputs are declared in [`sdk-tooling.toml`](sdk-tooling.toml).
 
 ```sh
 mise trust mise.toml
@@ -247,20 +238,19 @@ mise exec -- make check
 Fetching prepares the Cargo cache for locked offline checks. Use
 `mise exec -- make <target>` so pinned tools remain available in temporary clients.
 
-| Target                             | SDK coverage                                                                            |
-| ---------------------------------- | --------------------------------------------------------------------------------------- |
-| `check`                            | Lint, Rust tests and Clippy, strict Swift tests, Swift consumer and managed compilation |
-| `check-distribution`               | Framework, Swift release build, distribution fixtures and installed clients             |
-| `test-rust`                        | Clippy and workspace tests with `--locked --offline`                                    |
-| `test-consumer`                    | Both Swift products installed with synthetic providers                                  |
-| `test-installed-consumers`         | Independent Rust Git client and installed-framework C client                            |
-| `test-c` / `test-dotnet`           | Native C / managed boundary fixtures against the framework                              |
-| `check-header`                     | Compare the generated C header and module map with the bundled framework                |
-| `prepare-native` / `native-verify` | Build when required / verify the universal macOS framework and receipt                  |
+| Target                             | SDK coverage                                                                |
+| ---------------------------------- | --------------------------------------------------------------------------- |
+| `check`                            | Lint, Rust tests, Clippy, strict Swift tests and Swift consumer             |
+| `check-distribution`               | Framework, Swift release build, distribution fixtures and installed clients |
+| `test-rust`                        | Clippy and workspace tests with `--locked --offline`                        |
+| `test-consumer`                    | Both Swift products installed with synthetic providers                      |
+| `test-installed-consumers`         | Independent Rust Git client and installed-framework C client                |
+| `test-c`                           | Native C boundary fixtures against the framework                            |
+| `check-header`                     | Compare the generated C header and module map with the bundled framework    |
+| `prepare-native` / `native-verify` | Build when required / verify the universal macOS framework and receipt      |
 
 Use `mise exec -- make lint` to check owned source and `mise exec -- make format`
-to format it. Set `DOTNET_BIN` to the absolute path of a .NET executable to
-override the default in binding and package checks.
+to format it.
 The Rust integration suite covers geometry, display selection and the JSON contracts
 for placement and movement requests.
 Language and installed-consumer fixtures also check coordinate marshalling, typed
@@ -283,7 +273,7 @@ gh workflow run check-sdk-distribution.yml -R naviapps/sdk-tooling \
   -f sdk=window-management -f "revision=$(git rev-parse HEAD)"
 ```
 
-### Consumers, artifacts and packages
+### Consumers and artifacts
 
 The Swift fixture installs only the manifest, sources, framework, notices and license.
 It tests geometry/filtering and `WindowPlacer` through
@@ -309,45 +299,19 @@ bundles them in the XCFramework. Git ignores the local copies. To generate only
 these files, run `mise exec -- make generate-header`. Use `mise exec -- make native-verify`
 to verify the bundled declarations and framework receipt. Test-only Rust edits do not invalidate them.
 The receipt records the native build policy and its inputs.
-The framework combines original notices in `Resources/ThirdPartyNotices.txt`; originals
-and Rust provenance remain in `ThirdParty/` and accompany selected NuGet runtimes.
+The framework combines original notices in `Resources/ThirdPartyNotices.txt`.
+Originals and Rust provenance remain in `ThirdParty/`.
 The selected objc2 release archives omit their license text. The retained
 `LICENSE.md` is identical across the crate commits recorded in the registry
 notice manifest. All selected packages are used under their MIT option. The
 retained [MIT text](https://github.com/madsmtm/objc2/blob/ee9a7ada2131f5944b8750428e265c15632f2a19/LICENSE-MIT.txt)
 comes from the upstream commit that added the license bodies.
 
-Build Windows assets on Windows and retain the DLL and receipt in
-`.native-build/windows/win-x64`. On macOS, pack and test the prepared framework
-directly from a clean checkout after [setup](#setup-and-checks):
-
-```sh
-mise run sdk-tooling -- distribution pack-nuget --runtime osx-arm64 --runtime osx-x64
-mise run sdk-tooling -- nuget-consumer .native-build/packages/NaviApps.WindowManagement.0.1.0.nupkg
-```
-
-The package fixture in `fixtures/consumers/dotnet/Program.cs` runs after
-receipt and byte checks in an isolated restore. JSON reflection is disabled, so
-the installed fixture checks that typed snapshot filters and Rust-owned codecs
-work without it. For a private/local feed, run
-`mise run sdk-tooling -- distribution pack-nuget` with the same runtime
-flags and `--package-source <directory>`. The optional
-`nuget-consumer --dependency <nupkg>` adds dependencies to its empty feed.
-Cross-OS packing checks provenance, while Mach-O/signature
-inspection must happen on macOS. The [distribution workflow](#distribution-verification)
-packs its regenerated framework and the accepted Windows DLL as
-`osx-arm64`, `osx-x64` and `win-x64` in one NuGet package. Independent macOS
-and Windows consumers run the same package bytes. Select `windows-on-arm` when
-dispatching to test the x64 package on an additional Windows on Arm runner.
-DesktopActions resolves its WindowManagement dependency by its pinned commit.
-Each runtime's receipt must verify against this checkout before packing.
-Packages and receipts remain local or CI artifacts until separately published.
-
 ### Owned platform acceptance
 
 GitHub Actions runs the same strict Swift tests and standalone Swift consumer
 against the locally built framework on macOS 26 and 27. The public Windows x64 job
-runs Rust and .NET binding tests.
+runs Rust tests.
 In an owned ephemeral VM, `OwnedWindowListRuntimeTests` covers fixture-owned windows,
 ordering, transparent-front-window hits and reads after closure. With
 `WINDOW_MANAGEMENT_RUN_OWNED_CG_TESTS=1`, `VM_RUNNER_OWNED_VM=1` and controller source
@@ -355,32 +319,25 @@ commit/fingerprint variables retained, run
 `mise exec -- swift test --filter OwnedWindowListRuntimeTests`. The fixture records
 whether WindowServer lists the transparent window and changes no permissions/settings.
 
-On an owned Windows 11 worker, use Python, Rust and MSVC matching the worker's
-architecture, the `x86_64-pc-windows-msvc` Rust standard library and the x64 .NET SDK
-pinned in `global.json`. Use a short checkout path such as `C:\w\wm`. Install the uv
-and cbindgen versions pinned in `mise.toml`. On x64, put the pinned SDK on `PATH`.
-On ARM64, set `DOTNET_BIN` to the absolute x64 executable and follow the
+On an owned Windows 11 worker, use native Python, Rust and MSVC with the
+`x86_64-pc-windows-msvc` Rust target and libraries. Install uv and cbindgen
+from `mise.toml`. For ARM64, follow the
 [Windows on Arm setup](https://github.com/naviapps/sdk-tooling#windows-on-arm).
 
-Run the Windows gate through the SDK driver. If the worker has no
-`VM_RUNNER_ARTIFACTS_DIR`, set it to a fresh absolute path outside the checkout.
+Run the Windows gate through the SDK driver. Set `VM_RUNNER_ARTIFACTS_DIR` to a
+fresh absolute path outside the checkout when retaining results.
 
 ```powershell
 mise run sdk-tooling -- python distribution/verify_windows.py
 ```
 
-The Windows x64 gate checks PE architecture, exports, CRT linkage, Rust and C fixtures,
-managed contracts, and an installed NuGet client. It collects the native receipt,
-desktop evidence and accepted package in the artifact directory. Use the generated
-`crates/ffi/include/window_management.h` with the matching DLL and import library.
-The desktop fixture uses the managed API to control and close a separate owned
-x64 Win32 window compiled from Rust. It records the host and managed process architecture.
-
-To run the steps separately, use
-`mise run sdk-tooling -- python distribution/verify_windows_native.py --desktop`,
-then run the [package and consumer commands](#consumers-artifacts-and-packages)
-with `--runtime win-x64` on the packer. On the native driver, `--build-only`
-prepares the x64 DLL and receipt without running the fixtures.
+The Windows x64 gate checks PE architecture, exports and CRT linkage, runs Rust
+tests, and executes the C fixture against the receipt-matched DLL. Use the generated
+`crates/ffi/include/window_management.h` with that DLL and import library.
+Add `--desktop` on an owned graphical worker to exercise window geometry, state,
+hit testing and close requests in a separate Win32 process. The hosted distribution
+gate runs this fixture on Windows x64. Use `--build-only` to prepare the x64 DLL
+and receipt.
 
 The [selection benchmark](crates/core/examples/selection_benchmark.rs) runs with
 `mise exec -- cargo run -p window-management --example selection_benchmark --release --locked --offline`.
