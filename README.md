@@ -230,7 +230,8 @@ source and tests. Independent clients live in `fixtures/consumers/`, and
 `fixtures/acceptance/windows/` contains the owned Rust desktop fixture.
 The `[native]` section of [`sdk-tooling.toml`](sdk-tooling.toml)
 selects the framework in `Artifacts/`.
-`ThirdParty/` retains the Rust runtime notices and separately sourced upstream notices.
+`ThirdParty/` retains Rust notice provenance, small original notices, and
+separately sourced upstream notices.
 Distribution and acceptance drivers are in `distribution/`.
 
 ## Development
@@ -315,7 +316,8 @@ these files, run `mise exec -- make generate-header`. Use `mise exec -- make nat
 to verify the bundled declarations and framework receipt. Test-only Rust edits do not invalidate them.
 The receipt records the native build policy and its inputs.
 SDK Tooling reads original license files from the Cargo archives verified against
-`Cargo.lock` and combines them with the retained notices in
+`Cargo.lock` and verifies the Rust library copyright HTML from the pinned
+compiler. It combines those files and the retained notices in
 `Resources/ThirdPartyNotices.txt`. Windows distributions include the original
 files and their generated inventory under `ThirdParty/`.
 The selected objc2 release archives omit their license text. The retained
