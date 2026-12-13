@@ -230,8 +230,8 @@ source and tests. Independent clients live in `fixtures/consumers/`, and
 `fixtures/acceptance/windows/` contains the owned Rust desktop fixture.
 The `[native]` section of [`sdk-tooling.toml`](sdk-tooling.toml)
 selects the framework in `Artifacts/`.
-Upstream notices are retained in `ThirdParty/`. Distribution and acceptance drivers are in
-`distribution/`.
+`ThirdParty/` retains the Rust runtime notices and separately sourced upstream notices.
+Distribution and acceptance drivers are in `distribution/`.
 
 ## Development
 
@@ -314,11 +314,14 @@ bundles them in the XCFramework. Git ignores the local copies. To generate only
 these files, run `mise exec -- make generate-header`. Use `mise exec -- make native-verify`
 to verify the bundled declarations and framework receipt. Test-only Rust edits do not invalidate them.
 The receipt records the native build policy and its inputs.
-The framework combines original notices in `Resources/ThirdPartyNotices.txt`.
-Originals and Rust provenance remain in `ThirdParty/`.
+SDK Tooling reads original license files from the Cargo archives verified against
+`Cargo.lock` and combines them with the retained notices in
+`Resources/ThirdPartyNotices.txt`. Windows distributions include the original
+files and their generated inventory under `ThirdParty/`.
 The selected objc2 release archives omit their license text. The retained
-`LICENSE.md` is identical across the crate commits recorded in the registry
-notice manifest. All selected packages are used under their MIT option. The
+`LICENSE.md` is identical across the crate commits recorded in the
+[upstream notice index](ThirdParty/registry-upstream-notices.json).
+All selected packages are used under their MIT option. The
 retained [MIT text](https://github.com/madsmtm/objc2/blob/ee9a7ada2131f5944b8750428e265c15632f2a19/LICENSE-MIT.txt)
 comes from the upstream commit that added the license bodies.
 
@@ -361,5 +364,5 @@ and OS calls. Record source, machine, toolchain and timings per result.
 
 ## License
 
-This SDK is licensed under the [MIT License](LICENSE). Keep the
-[third-party notices](ThirdParty/) with redistributed artifacts.
+This SDK is licensed under the [MIT License](LICENSE). Keep the notices included in
+each distribution with redistributed artifacts.
