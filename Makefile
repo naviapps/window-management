@@ -2,11 +2,13 @@ SDK_TOOLING ?= mise run sdk-tooling --
 SWIFT_FLAGS := -Xswiftc -warnings-as-errors
 .DEFAULT_GOAL := check
 
-.PHONY: check check-source check-distribution build build-release clean format lint test test-consumer test-installed-consumers native prepare-native native-verify check-header generate-header test-rust test-c test-distribution-tools
+.PHONY: check check-source check-bindings check-distribution build build-release clean format lint test test-consumer test-installed-consumers native prepare-native native-verify check-header generate-header test-rust test-c test-distribution-tools
 
-check: check-source test test-consumer
+check: check-source check-bindings test test-consumer
 
-check-source: lint check-header test-rust
+check-source: test-rust
+
+check-bindings: lint check-header
 
 check-distribution: build-release test-distribution-tools test-installed-consumers
 
@@ -51,6 +53,7 @@ generate-header:
 	$(SDK_TOOLING) c-headers generate
 
 test-rust:
+	cargo fmt --all -- --check
 	cargo clippy --workspace --all-targets --locked --offline -- -D warnings
 	cargo test --workspace --locked --offline
 

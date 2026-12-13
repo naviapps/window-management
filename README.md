@@ -255,6 +255,10 @@ Distribution and acceptance drivers are in `distribution/`.
 
 ### Setup and checks
 
+For Rust changes, use the [pinned Rust toolchain](rust-toolchain.toml), run
+`cargo fetch --locked` once, and run `make check-source` for formatting, Clippy
+and workspace tests.
+
 From the SDK root, use Swift 6.3 or later on macOS 26 or later and mise 2026.10.15
 or later. Review [`mise.toml`](mise.toml) and
 [`rust-toolchain.toml`](rust-toolchain.toml) for developer tools. The SDK Tooling
@@ -273,9 +277,10 @@ Fetching prepares the Cargo cache for locked offline checks. Use
 
 | Target                             | SDK coverage                                                                |
 | ---------------------------------- | --------------------------------------------------------------------------- |
-| `check`                            | Lint, Rust tests, Clippy, strict Swift tests and Swift consumer             |
+| `check`                            | Rust source and binding checks, strict Swift tests and Swift consumer       |
 | `check-distribution`               | Framework, Swift release build, distribution fixtures and installed clients |
-| `test-rust`                        | Clippy and workspace tests with `--locked --offline`                        |
+| `check-source`                     | Rust formatting, Clippy and workspace tests with `--locked --offline`       |
+| `check-bindings`                   | Shared lint and generated C header validation                               |
 | `test-consumer`                    | Installed Swift products, geometry, filters and native API signatures       |
 | `test-installed-consumers`         | Independent Rust Git client and installed-framework C client                |
 | `test-c`                           | Native C boundary fixtures against the framework                            |
