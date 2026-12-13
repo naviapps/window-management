@@ -1,3 +1,4 @@
+import ApplicationServices
 import CoreGraphics
 import WindowManagement
 import WindowManagementMacOS
@@ -5,34 +6,22 @@ import XCTest
 
 @MainActor
 final class WindowManagementMacOSPublicAPITests: XCTestCase {
-  func testPlacementAndRoleAPIsAreUsableFromPublicImport() throws {
-    let frameController = PublicFrameController(
-      frame: CGRect(x: 0, y: 0, width: 100, height: 100)
-    )
-    let frameProvider: any WindowFrameProviding = frameController
-    let commandController = PublicCommandController()
-    let stateProvider: any WindowStateProviding = PublicStateProvider(
-      state: WindowState(isMinimized: false, isFullScreen: false)
-    )
-    let displayProvider = DisplayProviderStub(displays: [publicDisplay()])
-    let placer = WindowPlacer(frameController: frameController, displayProvider: displayProvider)
-    let defaultPlacer = WindowPlacer()
-    let roleProvider: any WindowRoleProviding = PublicRoleProvider(role: WindowRole.standard)
+  func testNativeWindowControlIsUsableFromPublicImport() {
+    let _:
+      @MainActor (WindowPlacementRequest, DisplayFallback) throws(WindowPlacementError)
+        -> Void = WindowPlacer.placeFocusedWindow
+    let _:
+      @MainActor (WindowMoveRequest, DisplayFallback) throws(WindowPlacementError)
+        -> Void = WindowPlacer.moveFocusedWindow
+    let _: @MainActor () throws(FocusedWindowCommandError) -> Void =
+      FocusedWindowCommand.close.perform
+    let _: (AXUIElement) -> CGRect? = WindowPlacer.capturedWindowFrame
+    let _:
+      @MainActor (WindowPlacementRequest, AXUIElement, DisplayFallback)
+        throws(CapturedWindowPlacementError) -> Void = WindowPlacer.placeCapturedWindow
 
-    try placer.place(WindowPlacement.fill, for: WindowTarget.windowIdentifier(1))
-    XCTAssertEqual(
-      try frameProvider.frame(for: .focused), CGRect(x: 0, y: 0, width: 100, height: 100))
-    XCTAssertEqual(try stateProvider.state(for: .focused).isMinimized, false)
-    try commandController.raise(.focused)
-    XCTAssertEqual(commandController.raisedTarget, .focused)
-    XCTAssertEqual(try roleProvider.role(for: .focused), .standard)
-    XCTAssertEqual(WindowPlacerError.displayNotFound(.main), .displayNotFound(.main))
-    XCTAssertEqual(WindowRole.dialog, .dialog)
-    XCTAssertEqual(
-      WindowRole.unclassified(accessibilityRole: "AXWindow", accessibilitySubrole: nil),
-      .unclassified(accessibilityRole: "AXWindow", accessibilitySubrole: nil)
-    )
-    withExtendedLifetime(defaultPlacer) {}
+    assertSendableValue(FocusedWindowCommand.minimize)
+    assertSendableValue(FocusedWindowCommand.toggleFullScreen)
   }
 
   func testAppKitHitTestingAndSnapshotQueriesAreUsableFromPublicImport() {
@@ -65,90 +54,13 @@ final class WindowManagementMacOSPublicAPITests: XCTestCase {
     XCTAssertNotNil(AppKitDisplayProvider())
   }
 
-  func testAccessibilityImplementationsAreUsableFromPublicImport() {
-    let controller = AXWindowController()
-    let windowController: any WindowControlling = controller
-    let frameController: any WindowFrameControlling = controller
-    let commandController: any WindowCommandControlling = controller
-    let stateProvider: any WindowStateProviding = controller
-    let roleProvider: any WindowRoleProviding = controller
-
-    assertSendableValue(controller)
-    withExtendedLifetime(windowController) {}
-    withExtendedLifetime(frameController) {}
-    withExtendedLifetime(commandController) {}
-    withExtendedLifetime(stateProvider) {}
-    withExtendedLifetime(roleProvider) {}
-  }
-
-  func testDocumentationExamplesAreUsableWithoutTestableImport() throws {
-    let query = WindowSnapshotQuery()
-    let snapshots: () throws -> [WindowSnapshot] = query.snapshots
-    let snapshot: (CGWindowID) throws -> WindowSnapshot? = query.snapshot(for:)
-    let hitTester = WindowHitTester()
-    let topmost: (CGPoint) -> WindowSnapshot? = hitTester.topmost(at:)
-    let placer = WindowPlacer()
-    let place: (WindowPlacement, WindowTarget) throws -> Void = {
-      try placer.place($0, for: $1)
-    }
-
-    withExtendedLifetime(snapshots) {}
-    withExtendedLifetime(snapshot) {}
-    withExtendedLifetime(topmost) {}
-    withExtendedLifetime(place) {}
-  }
-
-  func testPublicValueConformancesAreUsableFromPublicImport() throws {
-    try assertValueConformance(
-      WindowRole.self,
-      WindowRole.unclassified(accessibilityRole: "AXWindow", accessibilitySubrole: nil)
-    )
-    try assertValueConformance(
-      WindowAccessibilityOperation.self,
-      WindowAccessibilityOperation.raise
-    )
-    try assertValueConformance(
-      WindowAccessibilityOperationFailure.self,
-      WindowAccessibilityOperationFailure.cannotComplete
-    )
+  func testPublicQueryValueConformances() throws {
     try assertValueConformance(
       WindowSnapshotQueryLimit.self,
       WindowSnapshotQueryLimit.allMatchingWindows
     )
-
-    assertSendableValue(WindowAccessibilityError.accessibilityNotTrusted)
-    assertSendableValue(WindowPlacer())
-    assertSendableValue(WindowPlacerError.displayNotFound(.main))
     assertSendableValue(WindowSnapshotQueryError.windowListUnavailable)
-    assertSendable((any WindowRoleProviding).self)
     assertSendable((any WindowOwnerBundleIdentifierProviding).self)
-  }
-}
-
-private func publicDisplay() -> Display {
-  Display(
-    displayIdentifier: 1,
-    frame: CGRect(x: 0, y: 0, width: 800, height: 600),
-    visibleFrame: CGRect(x: 0, y: 0, width: 800, height: 560),
-    isMain: true
-  )
-}
-
-@MainActor
-private final class PublicFrameController: WindowFrameControlling {
-  private let frame: CGRect
-  private(set) var assignedFrame: CGRect?
-
-  init(frame: CGRect) {
-    self.frame = frame
-  }
-
-  func frame(for _: WindowTarget) throws -> CGRect {
-    frame
-  }
-
-  func setFrame(_ frame: CGRect, for _: WindowTarget) throws {
-    assignedFrame = frame
   }
 }
 
@@ -161,46 +73,5 @@ private struct PublicOwnerBundleIdentifierProvider: WindowOwnerBundleIdentifierP
 
   func bundleIdentifier(forProcessIdentifier _: pid_t) -> String? {
     bundleIdentifierValue
-  }
-}
-
-@MainActor
-private final class PublicCommandController: WindowCommandControlling {
-  private(set) var raisedTarget: WindowTarget?
-
-  func requestClose(_: WindowTarget) throws {}
-  func setMinimized(_: WindowTarget, isMinimized _: Bool) throws {}
-  func setFullScreen(_: WindowTarget, isFullScreen _: Bool) throws {}
-
-  func raise(_ target: WindowTarget) throws {
-    raisedTarget = target
-  }
-
-  func lower(_: WindowTarget) throws {}
-}
-
-@MainActor
-private struct PublicRoleProvider: WindowRoleProviding {
-  let roleValue: WindowRole
-
-  init(role: WindowRole) {
-    roleValue = role
-  }
-
-  func role(for _: WindowTarget) throws -> WindowRole {
-    roleValue
-  }
-}
-
-@MainActor
-private struct PublicStateProvider: WindowStateProviding {
-  let stateValue: WindowState
-
-  init(state: WindowState) {
-    stateValue = state
-  }
-
-  func state(for _: WindowTarget) throws -> WindowState {
-    stateValue
   }
 }

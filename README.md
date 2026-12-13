@@ -97,15 +97,22 @@ declared minimum.
 
 ### C
 
-The native ABI is 9. Keep headers and native libraries from the same SDK build.
+The native ABI is 10. Keep headers and native libraries from the same SDK build.
 `window_management_macos_window_list` returns owned JSON for visible windows,
 point hits, a known window, or its owner PID. A null result means the system list
 is unavailable. Destroy a result with `window_management_json_destroy`.
 
-On macOS, `window_management_macos_place_window` applies a typed placement
-request to an existing `AXUIElement`. Call it on the main thread and keep the
-element alive until it returns. The generated header documents the status
-codes, including the unsupported-platform status on other operating systems.
+On the macOS main thread, use `window_management_macos_place_focused_window`
+and `window_management_macos_move_focused_window` for placement and
+adjacent-display movement. Use `window_management_macos_perform_focused_window_command`
+with `WINDOW_MANAGEMENT_MACOS_FOCUSED_WINDOW_CLOSE`,
+`WINDOW_MANAGEMENT_MACOS_FOCUSED_WINDOW_MINIMIZE`, or
+`WINDOW_MANAGEMENT_MACOS_FOCUSED_WINDOW_TOGGLE_FULL_SCREEN`.
+The generated header documents the status codes and thread requirements.
+
+`window_management_macos_place_window` applies a typed placement request to an
+existing `AXUIElement`. Call it on the main thread and retain the element through
+the call.
 Use `window_management_macos_captured_window_frame` to read the supplied element's
 frame on the caller's thread. It uses the element's current messaging timeout.
 
@@ -160,16 +167,18 @@ import WindowManagementMacOS
 
 @MainActor
 func placeFocusedWindow() throws {
-  try WindowPlacer().place(
-    .centered(widthRatio: 0.8, heightRatio: 0.8),
-    for: .focused,
+  try WindowPlacer.placeFocusedWindow(
+    .init(placement: .centered(widthRatio: 0.8, heightRatio: 0.8)),
     displayFallback: .none
   )
 }
 ```
 
-For an existing AX element, use
-[captured window placement](docs/swift-macos.md#placing-a-captured-window).
+Use `WindowPlacer.moveFocusedWindow` for an adjacent-display move and
+`FocusedWindowCommand` for close, minimize, and full-screen requests. For an
+existing AX element, use [captured window placement](docs/swift-macos.md#placing-a-captured-window).
+See the [Swift migration guide](docs/swift-macos.md#migrating-swift-window-control)
+for the retired controller and provider APIs.
 
 ## Platform contracts
 
@@ -259,7 +268,7 @@ Fetching prepares the Cargo cache for locked offline checks. Use
 | `check`                            | Lint, Rust tests, Clippy, strict Swift tests and Swift consumer             |
 | `check-distribution`               | Framework, Swift release build, distribution fixtures and installed clients |
 | `test-rust`                        | Clippy and workspace tests with `--locked --offline`                        |
-| `test-consumer`                    | Both Swift products installed with synthetic providers                      |
+| `test-consumer`                    | Installed Swift products, geometry, filters and native API signatures       |
 | `test-installed-consumers`         | Independent Rust Git client and installed-framework C client                |
 | `test-c`                           | Native C boundary fixtures against the framework                            |
 | `check-header`                     | Compare the generated C header and module map with the bundled framework    |
@@ -291,10 +300,10 @@ gh workflow run check-sdk-distribution.yml -R naviapps/sdk-tooling \
 
 ### Consumers and artifacts
 
-The Swift fixture installs only the manifest, sources, framework, notices and license.
-It tests geometry/filtering and `WindowPlacer` through
-synthetic providers, including failure before frame access with no displays. It never
-queries or controls desktop windows; the installed tree contains no Rust or SDK tooling.
+The Swift fixture installs the manifest, sources, framework, notices and license.
+It checks public geometry, filtering, and native operation signatures with
+synthetic values. See the [owned platform checks](#owned-platform-acceptance) for
+live window-list verification.
 
 `test-installed-consumers` requires a clean committed checkout, pinned Rust and Xcode on
 macOS. The Rust client uses a local Git mirror and fetches registry

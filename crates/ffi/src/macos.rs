@@ -1,7 +1,7 @@
 use super::{
     RectResult,
     snapshots::WindowFilter,
-    values::{Json, PlacementRequestValue},
+    values::{Json, MoveRequestValue, PlacementRequestValue},
 };
 use std::ffi::c_void;
 
@@ -23,6 +23,165 @@ pub enum MacOSPlacementStatus {
     DisplayNotFound = 4,
     FrameNotWritable = 5,
     UnsupportedPlatform = 6,
+}
+
+#[cfg(target_os = "macos")]
+fn display_fallback(fallback: u32) -> window_management_macos::DisplayFallback {
+    if fallback == 0 {
+        window_management_macos::DisplayFallback::None
+    } else {
+        window_management_macos::DisplayFallback::FirstDisplay
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn placement_status(
+    result: Result<(), window_management_macos::WindowPlacementError>,
+) -> MacOSPlacementStatus {
+    use window_management_macos::{AccessibilityError, WindowPlacementError};
+
+    match result {
+        Ok(()) => MacOSPlacementStatus::Success,
+        Err(
+            WindowPlacementError::ReadFrame(AccessibilityError::AccessibilityNotTrusted)
+            | WindowPlacementError::SetFrame(AccessibilityError::AccessibilityNotTrusted),
+        ) => MacOSPlacementStatus::AccessibilityPermissionDenied,
+        Err(
+            WindowPlacementError::ReadFrame(_)
+            | WindowPlacementError::SetFrame(
+                AccessibilityError::ApplicationUnavailable | AccessibilityError::WindowUnavailable,
+            ),
+        ) => MacOSPlacementStatus::WindowUnavailable,
+        Err(WindowPlacementError::DisplayNotFound(_)) => MacOSPlacementStatus::DisplayNotFound,
+        Err(WindowPlacementError::SetFrame(_)) => MacOSPlacementStatus::FrameNotWritable,
+    }
+}
+
+/// Place the window focused when the request begins. Requires the macOS main
+/// thread, and a nonzero fallback allows the first ordered display.
+#[unsafe(no_mangle)]
+pub extern "C" fn window_management_macos_place_focused_window(
+    request: PlacementRequestValue,
+    fallback: u32,
+) -> MacOSPlacementStatus {
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (request, fallback);
+        MacOSPlacementStatus::UnsupportedPlatform
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use window_management_macos::{MainThreadMarker, place_focused_window};
+
+        let (Some(main), Some(request)) = (MainThreadMarker::new(), request.read()) else {
+            return MacOSPlacementStatus::InvalidArgument;
+        };
+        placement_status(place_focused_window(
+            main,
+            request,
+            display_fallback(fallback),
+        ))
+    }
+}
+
+/// Move the window focused when the request begins to the adjacent ordered
+/// display. Requires the macOS main thread. Nonzero fallback permits the first
+/// display when the current display cannot be resolved.
+#[unsafe(no_mangle)]
+pub extern "C" fn window_management_macos_move_focused_window(
+    request: MoveRequestValue,
+    fallback: u32,
+) -> MacOSPlacementStatus {
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (request, fallback);
+        MacOSPlacementStatus::UnsupportedPlatform
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use window_management_macos::{MainThreadMarker, move_focused_window};
+
+        let (Some(main), Some(request)) = (MainThreadMarker::new(), request.read()) else {
+            return MacOSPlacementStatus::InvalidArgument;
+        };
+        placement_status(move_focused_window(
+            main,
+            request,
+            display_fallback(fallback),
+        ))
+    }
+}
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub const WINDOW_MANAGEMENT_MACOS_FOCUSED_WINDOW_CLOSE: u32 = 0;
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub const WINDOW_MANAGEMENT_MACOS_FOCUSED_WINDOW_MINIMIZE: u32 = 1;
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub const WINDOW_MANAGEMENT_MACOS_FOCUSED_WINDOW_TOGGLE_FULL_SCREEN: u32 = 2;
+
+#[allow(dead_code)] // Keep the full status set in the portable header.
+#[repr(C)]
+pub enum MacOSFocusedWindowCommandStatus {
+    Success = 0,
+    InvalidArgument = 1,
+    AccessibilityPermissionDenied = 2,
+    WindowUnavailable = 3,
+    UnsupportedOperation = 4,
+    CommandFailed = 5,
+    UnsupportedPlatform = 6,
+}
+
+/// Request a close, minimize or full-screen toggle on the window focused at
+/// entry. Requires the macOS main thread. A successful request may complete
+/// asynchronously, and the target app controls any save prompt.
+#[unsafe(no_mangle)]
+pub extern "C" fn window_management_macos_perform_focused_window_command(
+    command: u32,
+) -> MacOSFocusedWindowCommandStatus {
+    use MacOSFocusedWindowCommandStatus as Status;
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = command;
+        Status::UnsupportedPlatform
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use window_management_macos::{
+            AXError, AccessibilityError, FocusedWindowCommand, MainThreadMarker,
+            perform_focused_window_command,
+        };
+
+        let Some(main) = MainThreadMarker::new() else {
+            return Status::InvalidArgument;
+        };
+        let command = match command {
+            WINDOW_MANAGEMENT_MACOS_FOCUSED_WINDOW_CLOSE => FocusedWindowCommand::Close,
+            WINDOW_MANAGEMENT_MACOS_FOCUSED_WINDOW_MINIMIZE => FocusedWindowCommand::Minimize,
+            WINDOW_MANAGEMENT_MACOS_FOCUSED_WINDOW_TOGGLE_FULL_SCREEN => {
+                FocusedWindowCommand::ToggleFullScreen
+            }
+            _ => return Status::InvalidArgument,
+        };
+        match perform_focused_window_command(main, command) {
+            Ok(()) => Status::Success,
+            Err(AccessibilityError::AccessibilityNotTrusted) => {
+                Status::AccessibilityPermissionDenied
+            }
+            Err(
+                AccessibilityError::ApplicationUnavailable
+                | AccessibilityError::WindowUnavailable
+                | AccessibilityError::Native(AXError::InvalidUIElement),
+            ) => Status::WindowUnavailable,
+            Err(
+                AccessibilityError::UnsupportedOperation
+                | AccessibilityError::Native(
+                    AXError::ActionUnsupported | AXError::AttributeUnsupported,
+                ),
+            ) => Status::UnsupportedOperation,
+            Err(_) => Status::CommandFailed,
+        }
+    }
 }
 
 /// Place the captured AX window on the macOS main thread. A nonzero fallback
@@ -47,10 +206,7 @@ pub unsafe extern "C" fn window_management_macos_place_window(
     }
     #[cfg(target_os = "macos")]
     {
-        use window_management_macos::{
-            AccessibilityError, DisplayFallback, MainThreadMarker, WindowPlacementError,
-            place_window,
-        };
+        use window_management_macos::{MainThreadMarker, place_window};
 
         let (Some(main), Some(request)) = (MainThreadMarker::new(), request.read()) else {
             return MacOSPlacementStatus::InvalidArgument;
@@ -58,20 +214,12 @@ pub unsafe extern "C" fn window_management_macos_place_window(
         let Some(window) = (unsafe { borrowed_window(window) }) else {
             return MacOSPlacementStatus::InvalidArgument;
         };
-        let fallback = if fallback == 0 {
-            DisplayFallback::None
-        } else {
-            DisplayFallback::FirstDisplay
-        };
-        match place_window(main, window, request, fallback) {
-            Ok(()) => MacOSPlacementStatus::Success,
-            Err(WindowPlacementError::ReadFrame(AccessibilityError::AccessibilityNotTrusted)) => {
-                MacOSPlacementStatus::AccessibilityPermissionDenied
-            }
-            Err(WindowPlacementError::ReadFrame(_)) => MacOSPlacementStatus::WindowUnavailable,
-            Err(WindowPlacementError::DisplayNotFound(_)) => MacOSPlacementStatus::DisplayNotFound,
-            Err(WindowPlacementError::SetFrame(_)) => MacOSPlacementStatus::FrameNotWritable,
-        }
+        placement_status(place_window(
+            main,
+            window,
+            request,
+            display_fallback(fallback),
+        ))
     }
 }
 
@@ -110,6 +258,33 @@ fn captured_frame_rejects_other_core_foundation_objects() {
     let result = unsafe { window_management_macos_captured_window_frame(pointer) };
     assert_eq!(result.code, 1);
     assert_eq!(result.frame, window_management::Rect::default());
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn focused_effects_reject_background_threads() {
+    std::thread::spawn(|| {
+        assert!(matches!(
+            window_management_macos_place_focused_window(PlacementRequestValue::default(), 0),
+            MacOSPlacementStatus::InvalidArgument
+        ));
+        assert!(matches!(
+            window_management_macos_move_focused_window(MoveRequestValue::default(), 0),
+            MacOSPlacementStatus::InvalidArgument
+        ));
+        for command in [
+            WINDOW_MANAGEMENT_MACOS_FOCUSED_WINDOW_CLOSE,
+            WINDOW_MANAGEMENT_MACOS_FOCUSED_WINDOW_MINIMIZE,
+            WINDOW_MANAGEMENT_MACOS_FOCUSED_WINDOW_TOGGLE_FULL_SCREEN,
+        ] {
+            assert!(matches!(
+                window_management_macos_perform_focused_window_command(command),
+                MacOSFocusedWindowCommandStatus::InvalidArgument
+            ));
+        }
+    })
+    .join()
+    .unwrap();
 }
 
 #[repr(C)]

@@ -10,12 +10,12 @@ and [Windows behavior](../README.md#windows-behavior).
 
 Use `WindowSnapshot` and `WindowSnapshotFilter` for window metadata and filtering.
 `WindowSnapshotProviding`, `WindowSnapshotResolving`, and
-`WindowHitTesting` define the provider boundaries. `WindowTarget` identifies
-a window for a control provider.
+`WindowHitTesting` define the provider boundaries.
 
 `WindowPlacementCalculator` provides placement calculations, with
 `DisplaySelector` and `DisplayMovement` for display targeting and moves.
-Complete operations use `WindowPlacementRequest` and `WindowMoveRequest`.
+`WindowRequestResolver` plans from caller-supplied frames and displays.
+Native operations use `WindowPlacementRequest` and `WindowMoveRequest`.
 
 Snapshot filters compile their immutable include/exclude sets in Rust. A value copy
 retains the native selector, and concurrent queries never mutate it. Numeric conditions
@@ -46,8 +46,9 @@ windows whose centers lie in gaps between displays. Selection uses full display
 bounds, while placement and movement can use visible bounds for the resulting frame.
 Adjacent-display movement keeps the normalized frame when the window is already on
 the only display. A removed display identifier or a window outside all displays follows the
-selected fallback. `DisplaySelector` and native macOS `WindowPlacer` default to
-first-display fallback. Request resolvers default to no fallback.
+selected fallback. `DisplaySelector` and native macOS focused operations
+default to first-display fallback. Request resolvers and captured-window
+placement default to no fallback.
 Direct selection uses the raw point and ordered
 index for direct selection. Request construction normalizes nonfinite point
 coordinates and negative ordered indexes to zero. Empty display lists never
@@ -106,7 +107,7 @@ Generic nested Codable cannot recover duplicate keys already consumed by its out
 ## Responsibility Boundary
 
 WindowManagement owns window snapshots, query filters, hit-testing protocols and models, placement
-geometry, display-selection primitives, and control/provider protocols.
+geometry, display selection, and request values.
 Action SDKs consume these request types directly rather than maintaining parallel window enums.
 
 WindowManagement does not request permissions, install event monitors, persist rules,

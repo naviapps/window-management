@@ -1,27 +1,17 @@
 # Swift window queries and control on macOS
 
-AppKit and Accessibility implementations plus AX-specific window role metadata.
-
-## Overview
-
-Use WindowManagementMacOS when a macOS host app needs live window information or placement through AppKit
-and Accessibility-backed facades.
-
-The package provides live Core Graphics, AppKit, and Accessibility-backed facades and concrete
-implementations for WindowManagement protocols:
+Use `WindowManagementMacOS` for live window queries, display geometry and
+Accessibility operations backed by Rust.
 
 - `WindowSnapshotQuery` for Core Graphics window-list snapshots.
 - `WindowHitTester` for Core Graphics window-list hit testing.
-- `WindowPlacer` for placing live windows using `WindowPlacement` values.
-- Accessibility-backed `AXWindowController` for frame, state, command, and role protocols.
-- `WindowRole` and `WindowRoleProviding` for app-facing role metadata.
+- `AppKitDisplayProvider` for current display geometry in AppKit coordinates.
+- `WindowPlacer` for focused-window placement and movement or placement of a captured window.
+- `FocusedWindowCommand` for close, minimize and full-screen requests.
 
-Host apps should prefer `WindowManagement` protocols at their own boundaries and construct
-`WindowManagementMacOS` concrete adapters where live AppKit or Accessibility access is needed.
-`WindowRole` is role metadata for host decisions; it does not define placement rules, presets,
-automation policy, or app workflows.
+## Querying windows
 
-Use the AppKit-backed query and hit tester when a host app needs current window snapshots:
+Use the query and hit tester to get current window snapshots.
 
 ```swift
 import WindowManagement
@@ -32,6 +22,8 @@ let snapshots = try query.snapshots()
 let hitTester = WindowHitTester()
 let topmost = hitTester.topmost(at: .zero)
 ```
+
+For a known Core Graphics window ID, call `query.snapshot(for:)`.
 
 Each operation reads a fresh Core Graphics list. The adapter retains that native
 array while it lazily decodes candidates in their original front-to-back order.
@@ -64,57 +56,58 @@ The hit tester cannot tell whether a window ignores mouse events or has a
 transparent area at the point, so an overlay on an included level may be selected.
 Snapshot queries do not filter by alpha.
 
-The default `WindowPlacer()` converts AppKit display geometry to Accessibility coordinates, whose
-origin is the primary display's top-left corner. Y increases downward, so grid row zero is the top
-row and displays above the primary display have negative y coordinates. `AXWindowController`
-and Core Graphics window snapshots use that space. `AppKitDisplayProvider` retains AppKit's bottom-left
-origin; caller-supplied frame/display providers and point targets must already agree on coordinates.
-The `DisplayTarget.main` target uses the system's primary display (the first screen in the AppKit
-snapshot), even when the focused window is on another display.
+## Controlling the focused window
 
-When `AXWindowController` resolves a known window identifier, it skips elements
-invalidated after the application's window list was read. A closed sibling therefore
-does not prevent finding the target. If no live element matches, resolution reports
-the target as unavailable. Other lookup failures propagate without a retry or a
-fallback to the focused window.
+Call these operations on the main actor after the host has obtained
+Accessibility permission.
 
-For placement based on the containing display and adjacent-display movement, the native
-`AXWindowController` captures one Accessibility window for the frame read and writes.
-A placement on the containing display or an adjacent-display move that keeps the captured
-window size writes only its position, so a movable window with a read-only size can be placed
-when the requested size already matches. If the destination requires a different size, the
-operation still requests the resize. An adjacent-display move leaves a window already on the
-only display unchanged, even if it extends beyond the usable area. A window outside every
-display still follows the requested fallback policy. Direct `setFrame` and placements on
-explicit displays continue to request both position and size.
-A frame change that includes a size write stops before moving the window if Accessibility
-reports that its size is read-only. If the query is unavailable, the controller still attempts
-the writes. The check is not a guarantee: a window can still refuse a later write.
-A focus change does not redirect the operation to another window. If the captured element becomes
-unavailable, its write fails without resolving a replacement. Explicit display placements still
-avoid reading the current frame. Caller-supplied frame controllers retain their own target
-resolution semantics.
+```swift
+import WindowManagement
+import WindowManagementMacOS
 
-`AXWindowController.requestClose(_:)` resolves one window once, reads its
-[close button](https://developer.apple.com/documentation/applicationservices/kaxclosebuttonattribute),
-and requests the native press action on that element. Missing close support reports
-an unsupported operation. A save prompt, refusal or asynchronous close remains under
-the application’s control; request acceptance proves neither closure nor saved data.
-No application termination, keyboard shortcut or replacement window is used as a fallback.
+@MainActor
+func moveToNextDisplay() throws {
+  try WindowPlacer.moveFocusedWindow(.init(direction: .next))
+}
 
-`AXWindowController.toggleFullScreen(_:)` reads the native full-screen Boolean and writes its
-inverse on the same Accessibility window, even if focus changes during the read. If the state is
-unavailable or invalid, it fails without writing. The request uses the same Accessibility
-permission and error classification as `AXWindowController.setFullScreen(_:isFullScreen:)`.
-It never posts a keyboard shortcut, selects another window, or waits for the transition to finish.
+@MainActor
+func toggleFullScreen() throws {
+  try FocusedWindowCommand.toggleFullScreen.perform()
+}
+```
+
+`WindowPlacer.placeFocusedWindow(_:displayFallback:)` accepts a
+`WindowPlacementRequest`. Placement and movement convert display geometry to
+Accessibility coordinates, with the origin at the primary display's top-left
+corner. Y increases downward, so grid row zero is at the top and displays above
+the primary display have negative y coordinates. The first AppKit screen is the
+primary display for `DisplayTarget.main`. `AppKitDisplayProvider.displays()`
+returns frames in AppKit's bottom-left coordinate space.
+
+Focused placement and movement default to `.firstDisplay` when the requested
+display cannot be resolved. Use `.none` to report an unresolved display.
+Both operations resolve one focused Accessibility window. Containing-display
+placement and adjacent-display moves read and write that same window. They
+write only position when the size already matches. An adjacent-display move
+leaves a window already on the only display unchanged. Placement on an explicit
+display skips the frame read and writes position and size. When Accessibility
+reports a read-only size, a required resize fails before the position write.
+
+`FocusedWindowCommand.close` presses the captured window's native close button.
+Minimize writes the Accessibility minimized attribute. Toggle full screen reads
+the current Boolean and writes its inverse to the same window. Missing close
+support or full-screen state produces an error. A successful request means
+the window accepted it. The target application controls prompts, saving, and
+when the resulting transition completes.
 
 ## Placing a captured window
 
 Call `WindowPlacer.placeCapturedWindow(_:on:displayFallback:)` on the main actor
 with a `WindowPlacementRequest` and a live `AXUIElement`. The call borrows the
 element until it returns. It sets a 0.2-second messaging timeout on that element,
-reads its current frame, and applies the request to the same window even if focus
-changes. The default display fallback is `.none`.
+reads its current frame, and applies the request to that element. The host
+selects the element and checks that it still belongs to the intended application.
+The default display fallback is `.none`.
 
 To inspect an already captured element, use `WindowPlacer.capturedWindowFrame(_:)`.
 The synchronous read uses the caller's thread and the element's current timeout.
@@ -125,19 +118,23 @@ either one. It writes only changed attributes, with position before size. If
 the position write succeeds and the size write fails, the position can remain
 changed.
 
-`CapturedWindowPlacementError` distinguishes missing Accessibility permission,
-an unavailable window or frame, an unresolved display, and a frame write failure.
-The host owns permission prompts and decides how to handle each error.
+`WindowPlacementError` distinguishes missing Accessibility permission, an
+unavailable window or frame, an unresolved display, and a frame write failure.
+`CapturedWindowPlacementError` is an alias for the same error type.
 
-## Responsibility Boundary
+## Migrating Swift window control
 
-WindowManagementMacOS owns AppKit-backed querying and hit-testing initializers,
-Accessibility-backed live window placement helpers, and role metadata.
+Use the static `WindowPlacer` operations in place of instance methods targeting
+`.focused`. For synthetic placement and movement, use `WindowRequestResolver`
+with your own display and frame values.
 
-Host apps remain responsible for permission onboarding, user-facing prompts,
-shortcut handling, automation policy, persistence, telemetry, analytics, and
-privacy disclosures.
+This revision retires `AXWindowController`, `WindowTarget`, the Swift control
+and role protocols, and the provider-injected `WindowPlacer` initializer. The
+retired operations include direct frame writes, mutation by Core Graphics
+window ID, window state and role reads, raise and lower, and explicit Boolean
+minimized and full-screen setters. Use `WindowSnapshotQuery.snapshot(for:)` to
+look up window metadata by Core Graphics ID. For placement of a specific
+Accessibility window, pass the element your host captured.
 
-WindowManagementMacOS does not request permissions, collect analytics, transmit data, or persist window
-data by itself. Metadata availability and permission prompts are controlled by macOS and the host
-application.
+The SDK checks authorization as needed. The host presents permission prompts
+and owns shortcuts, automation policy, persistence, and user interface.

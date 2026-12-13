@@ -54,9 +54,7 @@ final class WindowManagementPublicAPITests: XCTestCase {
     )
   }
 
-  func testControlHitTestingAndProviderContractsAreUsableFromPublicImport() throws {
-    let target = WindowTarget.windowIdentifier(20)
-    let state = WindowState(isMinimized: false, isFullScreen: true)
+  func testHitTestingAndSnapshotContractsAreUsableFromPublicImport() throws {
     let hitSnapshot = publicSnapshot()
     let hit = WindowHitTestResult.hit(hitSnapshot)
     let miss = WindowHitTestResult.miss(WindowHitTestMissReason.noMatchingWindowAtPoint)
@@ -64,38 +62,11 @@ final class WindowManagementPublicAPITests: XCTestCase {
     let emptySnapshotProvider: any WindowSnapshotProviding = PublicSnapshotProvider()
     let emptySnapshotResolver: any WindowSnapshotResolving = PublicSnapshotProvider()
 
-    XCTAssertEqual(WindowTarget.focused, .focused)
-    XCTAssertEqual(target, .windowIdentifier(20))
-    XCTAssertEqual(state.isFullScreen, true)
     XCTAssertEqual(hit.snapshot, hitSnapshot)
     XCTAssertEqual(miss.missReason, .noMatchingWindowAtPoint)
     XCTAssertEqual(hitTesting.topmost(at: CGPoint(x: 10, y: 10)), hitSnapshot)
     XCTAssertEqual(try emptySnapshotProvider.snapshots(), [])
     XCTAssertNil(try emptySnapshotResolver.snapshot(for: 20))
-  }
-
-  @MainActor
-  func testControlAndDisplayProviderContractsAreUsableFromPublicImport() throws {
-    let target = WindowTarget.focused
-    let frame = CGRect(x: 10, y: 20, width: 300, height: 200)
-    let state = WindowState(isMinimized: true, isFullScreen: false)
-    let display = publicDisplay()
-    let frameController = PublicFrameController(frame: frame)
-    let frameProvider: any WindowFrameProviding = frameController
-    let frameControlling: any WindowFrameControlling = frameController
-    let commandControlling: any WindowCommandControlling = PublicCommandController()
-    let stateProviding: any WindowStateProviding = PublicStateProvider(state: state)
-    let displayProviding: any DisplayProviding = PublicDisplayProvider(displays: [display])
-
-    XCTAssertEqual(try frameProvider.frame(for: target), frame)
-    try frameControlling.setFrame(frame, for: target)
-    try commandControlling.requestClose(target)
-    try commandControlling.setMinimized(target, isMinimized: false)
-    try commandControlling.setFullScreen(target, isFullScreen: true)
-    try commandControlling.raise(target)
-    try commandControlling.lower(target)
-    XCTAssertEqual(try stateProviding.state(for: target), state)
-    XCTAssertEqual(displayProviding.displays(), [display])
   }
 
   func testDocumentationExamplesAreUsableWithoutTestableImport() {
@@ -157,54 +128,5 @@ private struct PublicSnapshotProvider: WindowSnapshotProviding, WindowSnapshotRe
 
   func snapshot(for _: CGWindowID) throws -> WindowSnapshot? {
     nil
-  }
-}
-
-private final class PublicFrameController: WindowFrameControlling {
-  private let frameValue: CGRect
-
-  init(frame: CGRect) {
-    frameValue = frame
-  }
-
-  func frame(for _: WindowTarget) throws -> CGRect {
-    frameValue
-  }
-
-  func setFrame(_: CGRect, for _: WindowTarget) throws {}
-}
-
-private struct PublicCommandController: WindowCommandControlling {
-  func requestClose(_: WindowTarget) throws {}
-  func setMinimized(_: WindowTarget, isMinimized _: Bool) throws {}
-
-  func setFullScreen(_: WindowTarget, isFullScreen _: Bool) throws {}
-
-  func raise(_: WindowTarget) throws {}
-
-  func lower(_: WindowTarget) throws {}
-}
-
-private struct PublicStateProvider: WindowStateProviding {
-  let stateValue: WindowState
-
-  init(state: WindowState) {
-    stateValue = state
-  }
-
-  func state(for _: WindowTarget) throws -> WindowState {
-    stateValue
-  }
-}
-
-private struct PublicDisplayProvider: DisplayProviding {
-  let displayValues: [Display]
-
-  init(displays: [Display]) {
-    displayValues = displays
-  }
-
-  func displays() -> [Display] {
-    displayValues
   }
 }

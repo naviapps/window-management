@@ -1,121 +1,89 @@
-import CoreGraphics
+import ApplicationServices
+import CWindowManagement
 import WindowManagement
 
-/// Places live macOS windows using WindowManagement placement values and display providers.
-@MainActor
-public struct WindowPlacer {
-  private let frameController: any WindowFrameControlling
-  private let displayProvider: any DisplayProviding
-  private let captureFrameOperation: @MainActor (WindowTarget) throws -> WindowFrameOperation
+/// Failure to place or move an Accessibility window.
+public enum WindowPlacementError: Error, Equatable, Sendable {
+  case accessibilityPermissionDenied
+  case windowUnavailable
+  case displayNotFound
+  case frameNotWritable
+  case invalidArgument
+  case unsupportedPlatform
+}
 
-  /// Creates a placer backed by Accessibility window frame control and AppKit displays.
-  ///
-  /// Display frames are converted to Accessibility coordinates: the primary display's top-left
-  /// corner is the origin, and y increases downward. Grid row zero is at the top of the area.
-  public init() {
-    self.init(
-      frameController: AXWindowController(),
-      displayProvider: AccessibilityDisplayProvider()
+/// Failure to place a caller-supplied Accessibility window.
+public typealias CapturedWindowPlacementError = WindowPlacementError
+
+/// Places live macOS windows through the native Rust Accessibility implementation.
+@MainActor
+public enum WindowPlacer {
+  /// Places the window focused when the request begins. Explicit display targets
+  /// require no current frame read.
+  public static func placeFocusedWindow(
+    _ request: WindowPlacementRequest, displayFallback: DisplayFallback = .firstDisplay
+  ) throws(WindowPlacementError) {
+    try requireABI()
+    try check(
+      window_management_macos_place_focused_window(request.nativeValue, displayFallback.nativeValue)
     )
   }
 
-  /// Creates a placer with caller-supplied frame and display providers.
+  /// Moves the window focused when the request begins to an adjacent ordered display.
+  public static func moveFocusedWindow(
+    _ request: WindowMoveRequest, displayFallback: DisplayFallback = .firstDisplay
+  ) throws(WindowPlacementError) {
+    try requireABI()
+    try check(
+      window_management_macos_move_focused_window(request.nativeValue, displayFallback.nativeValue))
+  }
+
+  /// Reads a live Accessibility window's frame using its current messaging timeout.
   ///
-  /// Both providers and any point display target must use the same coordinate space. No conversion
-  /// is applied to caller-supplied providers.
-  public init(
-    frameController: any WindowFrameControlling,
-    displayProvider: any DisplayProviding
-  ) {
-    self.frameController = frameController
-    self.displayProvider = displayProvider
-    if let capturing = frameController as? any WindowFrameOperationCapturing {
-      captureFrameOperation = { try capturing.captureFrameOperation(for: $0) }
-    } else {
-      captureFrameOperation = { target in
-        WindowFrameOperation(
-          read: { try frameController.frame(for: target) },
-          setFrame: { frame, _ in try frameController.setFrame(frame, for: target) })
-      }
+  /// Returns nil if the frame is unavailable or does not have finite coordinates
+  /// and positive dimensions. The read neither selects nor modifies a window.
+  public nonisolated static func capturedWindowFrame(_ window: AXUIElement) -> CGRect? {
+    guard window_management_abi_version() == WINDOW_MANAGEMENT_ABI_VERSION else { return nil }
+    let result = withExtendedLifetime(window) {
+      window_management_macos_captured_window_frame(Unmanaged.passUnretained(window).toOpaque())
     }
+    return result.code == 0 ? result.frame.cgRect : nil
   }
 
-  /// Places a target window according to a placement value.
+  /// Places the supplied Accessibility window without resolving the current focus.
   ///
-  /// Unresolved display targets use the first ordered display by default. Missing displays always
-  /// throw ``WindowPlacerError/displayNotFound(_:)``. Pass
-  /// `DisplayFallback.none` to also reject an unmatched target when displays exist.
-  public func place(
-    _ placement: WindowPlacement,
-    for target: WindowTarget,
-    display displayTarget: DisplayTarget = .containingWindow,
-    area: DisplayArea = .visible,
-    inset: CGFloat = 0,
-    displayFallback: DisplayFallback = .firstDisplay
-  ) throws {
-    try place(
-      .init(placement: placement, display: displayTarget, area: area, inset: inset), for: target,
-      displayFallback: displayFallback)
+  /// The native call borrows the element until it returns and sets its messaging
+  /// timeout to 0.2 seconds. Only changed position or size attributes are written.
+  public static func placeCapturedWindow(
+    _ request: WindowPlacementRequest, on window: AXUIElement,
+    displayFallback: DisplayFallback = .none
+  ) throws(CapturedWindowPlacementError) {
+    try requireABI()
+    let status = withExtendedLifetime(window) {
+      window_management_macos_place_window(
+        request.nativeValue, Unmanaged.passUnretained(window).toOpaque(),
+        displayFallback.nativeValue)
+    }
+    try check(status)
   }
 
-  /// Places a target using a reusable request and Rust-owned display/frame resolution.
-  public func place(
-    _ request: WindowPlacementRequest, for target: WindowTarget,
-    displayFallback: DisplayFallback = .firstDisplay
-  ) throws {
-    let displays = displayProvider.displays()
-    guard !displays.isEmpty else { throw WindowPlacerError.displayNotFound(request.display) }
-    let operation =
-      request.display == .containingWindow ? try captureFrameOperation(target) : nil
-    let window = try operation?.read() ?? .zero
-    guard
-      let frame = WindowRequestResolver.placement(
-        request, windowFrame: window, in: displays, fallback: displayFallback)
-    else {
-      throw WindowPlacerError.displayNotFound(request.display)
-    }
-    if let operation {
-      try operation.write(frame, replacing: window)
-    } else {
-      try frameController.setFrame(frame, for: target)
-    }
+  private static func requireABI() throws(WindowPlacementError) {
+    guard window_management_abi_version() == WINDOW_MANAGEMENT_ABI_VERSION
+    else { throw .invalidArgument }
   }
 
-  /// Moves a target window to the next or previous ordered display.
-  ///
-  /// The source display has the greatest positive overlap with the current window frame.
-  /// When the window is already on the only display, the operation leaves it unchanged.
-  /// A window outside all known displays is treated as if it were on the first ordered display by
-  /// default. Missing displays always throw ``WindowPlacerError/displayNotFound(_:)``. Pass
-  /// `DisplayFallback.none` to also reject a window outside every known display.
-  public func moveToAdjacentDisplay(
-    _ direction: DisplayCycleDirection,
-    for target: WindowTarget,
-    preservingRelativePosition: Bool = true,
-    displayFallback: DisplayFallback = .firstDisplay
-  ) throws {
-    try moveToAdjacentDisplay(
-      .init(direction: direction, preservesRelativePosition: preservingRelativePosition),
-      for: target, displayFallback: displayFallback)
-  }
-
-  /// Moves a target using a reusable request and Rust-owned movement resolution.
-  public func moveToAdjacentDisplay(
-    _ request: WindowMoveRequest, for target: WindowTarget,
-    displayFallback: DisplayFallback = .firstDisplay
-  ) throws {
-    let displays = displayProvider.displays()
-    guard !displays.isEmpty else { throw WindowPlacerError.displayNotFound(.containingWindow) }
-    let operation = try captureFrameOperation(target)
-    let window = try operation.read()
-    guard
-      let plan = WindowRequestResolver.movementPlan(
-        request, windowFrame: window, in: displays, fallback: displayFallback)
-    else {
-      throw WindowPlacerError.displayNotFound(.containingWindow)
+  private static func check(_ status: WindowManagementMacOSPlacementStatus)
+    throws(WindowPlacementError)
+  {
+    switch status {
+    case WindowManagementMacOSPlacementStatus_Success: return
+    case WindowManagementMacOSPlacementStatus_AccessibilityPermissionDenied:
+      throw .accessibilityPermissionDenied
+    case WindowManagementMacOSPlacementStatus_WindowUnavailable: throw .windowUnavailable
+    case WindowManagementMacOSPlacementStatus_DisplayNotFound: throw .displayNotFound
+    case WindowManagementMacOSPlacementStatus_FrameNotWritable: throw .frameNotWritable
+    case WindowManagementMacOSPlacementStatus_UnsupportedPlatform: throw .unsupportedPlatform
+    default: throw .invalidArgument
     }
-    guard plan.requiresFrameWrite else { return }
-    let frame = plan.frame
-    try operation.write(frame, replacing: window)
   }
 }

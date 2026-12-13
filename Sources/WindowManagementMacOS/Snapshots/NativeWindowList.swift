@@ -38,14 +38,6 @@ struct NativeWindowList: Sendable {
     return try JSONDecoder().decode([Snapshot].self, from: data).map(\.value)
   }
 
-  static func ownerProcessIdentifier(
-    for identifier: CGWindowID, listProvider: (any WindowListProviding)?
-  ) throws -> pid_t? {
-    let data = try read(
-      .window(identifier), selection: 4, target: identifier, provider: listProvider)
-    return try JSONDecoder().decode(pid_t?.self, from: data)
-  }
-
   private static func read(
     _ request: WindowListRequest, selection: UInt32, target: CGWindowID?, point: CGPoint = .zero,
     filter: OpaquePointer? = nil, levels: [CGWindowLevel] = [],

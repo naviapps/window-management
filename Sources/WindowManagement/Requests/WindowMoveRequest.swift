@@ -18,7 +18,7 @@ public struct WindowMoveRequest: Equatable, Hashable, Sendable {
       preservesRelativePosition: value.preserves_relative_position != 0)
   }
 
-  var nativeValue: WindowManagementMoveRequest {
+  package var nativeValue: WindowManagementMoveRequest {
     .init(
       direction: direction.nativeValue,
       preserves_relative_position: preservesRelativePosition ? 1 : 0)

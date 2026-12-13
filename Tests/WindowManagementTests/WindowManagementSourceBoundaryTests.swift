@@ -37,17 +37,9 @@ final class WindowManagementSourceBoundaryTests: XCTestCase {
     }
 
     let internalTypes = [
-      "AXClient",
-      "AXWindowAccess",
-      "AXWindowAction",
-      "AXWindowElementResolver",
-      "AXWindowError",
-      "RunningApplicationChecking",
-      "NSRunningApplicationChecker",
       "NativeWindowList",
       "WindowListProviding",
       "WindowListRequest",
-      "WindowRoleResolver",
     ]
 
     for internalType in internalTypes {

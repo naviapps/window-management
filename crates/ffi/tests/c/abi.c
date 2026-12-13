@@ -77,6 +77,29 @@ static void check_captured_window_placement(void) {
 #endif
 }
 
+static void check_focused_window_requests(void) {
+    WindowManagementPlacementRequest placement = {0};
+    placement.placement.kind = UINT32_MAX;
+    WindowManagementMoveRequest movement = {0};
+    movement.direction = UINT32_MAX;
+#ifdef __APPLE__
+    assert(window_management_macos_place_focused_window(placement, 0) ==
+           WindowManagementMacOSPlacementStatus_InvalidArgument);
+    assert(window_management_macos_move_focused_window(movement, 0) ==
+           WindowManagementMacOSPlacementStatus_InvalidArgument);
+    assert(window_management_macos_perform_focused_window_command(UINT32_MAX) ==
+           WindowManagementMacOSFocusedWindowCommandStatus_InvalidArgument);
+#else
+    assert(window_management_macos_place_focused_window(placement, 0) ==
+           WindowManagementMacOSPlacementStatus_UnsupportedPlatform);
+    assert(window_management_macos_move_focused_window(movement, 0) ==
+           WindowManagementMacOSPlacementStatus_UnsupportedPlatform);
+    assert(window_management_macos_perform_focused_window_command(
+               WINDOW_MANAGEMENT_MACOS_FOCUSED_WINDOW_CLOSE) ==
+           WindowManagementMacOSFocusedWindowCommandStatus_UnsupportedPlatform);
+#endif
+}
+
 static void check_value_projection(void) {
     const uint8_t input[] = "{\"kind\":\"point\",\"x\":-0.0,\"y\":5e-324}";
     WindowManagementDecodedValue projected = {0};
@@ -108,6 +131,7 @@ int main(void) {
     check_canonical_filter();
     check_windows_requests();
     check_captured_window_placement();
+    check_focused_window_requests();
     check_value_projection();
     const char *filter_json = "{\"includedOwnerApplicationIdentifiers\":[\"\"],"
                               "\"includedWindowIdentifiers\":[18446744073709551615]}";

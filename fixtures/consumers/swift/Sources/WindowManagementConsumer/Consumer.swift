@@ -1,3 +1,4 @@
+import ApplicationServices
 import CoreGraphics
 import Foundation
 import WindowManagement
@@ -11,59 +12,35 @@ private func require(_ condition: Bool, _ message: String) throws {
   guard condition else { throw AcceptanceFailure(message: message) }
 }
 
-// Compile these public contracts in an independent package. The runtime cases below
-// cover actual decoding, placement results and calls through the native adapter.
+// Compile the public contracts from the installed package without controlling a live window.
+@MainActor
 private func checkPublicConformances() {
   func value<T: Codable & Hashable & Sendable>(_: T.Type) {}
   value(DisplayArea.self)
   value(DisplayFallback.self)
   value(DisplayCycleDirection.self)
-  value(WindowTarget.self)
-  value(WindowState.self)
 
   func sendable<T: Sendable>(_: T.Type) {}
-  sendable((any WindowCommandControlling).self)
-  sendable((any WindowControlling).self)
-  sendable((any WindowFrameControlling).self)
-  sendable((any WindowFrameProviding).self)
-  sendable((any WindowStateProviding).self)
-  sendable((any WindowHitTesting).self)
+  sendable(FocusedWindowCommand.self)
   sendable((any DisplayProviding).self)
+  sendable((any WindowHitTesting).self)
   sendable((any WindowSnapshotProviding).self)
   sendable((any WindowSnapshotResolving).self)
-}
 
-@MainActor
-private final class SyntheticFrameController: WindowFrameControlling {
-  private let target: WindowTarget
-  private(set) var storedFrame: CGRect
-  private(set) var readCount = 0
-  private(set) var writeCount = 0
+  let _: any DisplayProviding = AppKitDisplayProvider()
+  let _: any WindowHitTesting = WindowHitTester()
+  let _: any WindowSnapshotProviding & WindowSnapshotResolving = WindowSnapshotQuery()
+  let _: (AXUIElement) -> CGRect? = WindowPlacer.capturedWindowFrame
+  let _:
+    @MainActor (WindowPlacementRequest, AXUIElement, DisplayFallback)
+      throws(CapturedWindowPlacementError) -> Void = WindowPlacer.placeCapturedWindow
+  let _: @MainActor (WindowPlacementRequest, DisplayFallback) throws(WindowPlacementError) -> Void =
+    WindowPlacer.placeFocusedWindow
+  let _: @MainActor (WindowMoveRequest, DisplayFallback) throws(WindowPlacementError) -> Void =
+    WindowPlacer.moveFocusedWindow
 
-  init(target: WindowTarget, frame: CGRect) {
-    self.target = target
-    storedFrame = frame
-  }
-
-  func frame(for target: WindowTarget) throws -> CGRect {
-    try require(target == self.target, "The placer selected another synthetic window")
-    readCount += 1
-    return storedFrame
-  }
-
-  func setFrame(_ frame: CGRect, for target: WindowTarget) throws {
-    try require(target == self.target, "The placer wrote another synthetic window")
-    writeCount += 1
-    storedFrame = frame
-  }
-}
-
-private struct SyntheticDisplays: DisplayProviding {
-  let values: [Display]
-
-  @MainActor
-  func displays() -> [Display] {
-    values
+  for command in [FocusedWindowCommand.close, .minimize, .toggleFullScreen] {
+    let _: @MainActor () throws(FocusedWindowCommandError) -> Void = command.perform
   }
 }
 
@@ -72,7 +49,6 @@ struct WindowManagementConsumer {
   @MainActor
   static func main() throws {
     checkPublicConformances()
-    let target = WindowTarget.windowIdentifier(42)
     let original = CGRect(x: 20, y: 30, width: 200, height: 120)
     let area = CGRect(x: 0, y: 20, width: 800, height: 560)
     let savedDisplay = Data(
@@ -141,25 +117,12 @@ struct WindowManagementConsumer {
         !error.localizedDescription.isEmpty, "The public decode failure has no diagnostic")
     }
 
-    let frames = SyntheticFrameController(target: target, frame: original)
-    let placer = WindowPlacer(
-      frameController: frames, displayProvider: SyntheticDisplays(values: [display]))
-    try placer.place(placement, for: target, displayFallback: .none)
-    try require(frames.storedFrame == expected, "The AppKit facade lost the planned frame")
-    try require(frames.readCount == 1 && frames.writeCount == 1, "Unexpected provider calls")
-
-    let unavailable = WindowPlacer(
-      frameController: frames, displayProvider: SyntheticDisplays(values: []))
-    do {
-      try unavailable.place(.fill, for: target)
-      throw AcceptanceFailure(message: "Placement without any display was accepted")
-    } catch let error as WindowPlacerError {
-      try require(
-        error == .displayNotFound(.containingWindow), "The failure lost its public type")
-    }
     try require(
-      frames.storedFrame == expected && frames.readCount == 1 && frames.writeCount == 1,
-      "Rejected placement touched the synthetic window")
+      WindowRequestResolver.placement(request, windowFrame: original, in: [display]) == expected,
+      "The installed resolver lost the planned frame")
+    try require(
+      WindowRequestResolver.placement(request, windowFrame: original, in: []) == nil,
+      "The installed resolver accepted a placement without any display")
     print("Standalone WindowManagement and WindowManagementMacOS acceptance passed.")
   }
 }
