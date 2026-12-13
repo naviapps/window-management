@@ -15,7 +15,7 @@ onboarding, product policy, persistence and UI.
 
 ### Swift
 
-Check out the desired SDK revision and run `mise exec -- make prepare-native`
+Check out the desired SDK revision and run `mise run prepare-native`
 after installing the [development tools](#setup-and-checks). From your Swift
 package, use a local dependency on that checkout. Select `WindowManagement`
 for values and codecs or `WindowManagementMacOS` for native macOS control.
@@ -256,8 +256,8 @@ Distribution and acceptance drivers are in `distribution/`.
 ### Setup and checks
 
 For Rust changes, use the [pinned Rust toolchain](rust-toolchain.toml), run
-`cargo fetch --locked` once, and run `make check-source` for formatting, Clippy
-and workspace tests.
+`cargo fetch --locked` once, and run `mise run --skip-tools check-source` for
+formatting, Clippy and workspace tests.
 
 From the SDK root, use Swift 6.3 or later on macOS 26 or later and mise 2026.10.15
 or later. Review [`mise.toml`](mise.toml) and
@@ -269,26 +269,25 @@ mise trust mise.toml
 mise install
 mise exec -- rustup target add aarch64-apple-darwin x86_64-apple-darwin
 mise exec -- cargo fetch --locked
-mise exec -- make check
+mise run check
 ```
 
-Fetching prepares the Cargo cache for locked offline checks. Use
-`mise exec -- make <target>` so pinned tools remain available in temporary clients.
+Fetching prepares the Cargo cache for locked offline checks. Use `mise run <task>`
+to keep the pinned tools available in temporary clients.
 
-| Target                             | SDK coverage                                                                |
-| ---------------------------------- | --------------------------------------------------------------------------- |
-| `check`                            | Rust source and binding checks, strict Swift tests and Swift consumer       |
-| `check-distribution`               | Framework, Swift release build, distribution fixtures and installed clients |
-| `check-source`                     | Rust formatting, Clippy and workspace tests with `--locked --offline`       |
-| `check-bindings`                   | Shared lint and generated C header validation                               |
-| `test-consumer`                    | Installed Swift products, geometry, filters and native API signatures       |
-| `test-installed-consumers`         | Independent Rust Git client and installed-framework C client                |
-| `test-c`                           | Native C boundary fixtures against the framework                            |
-| `check-header`                     | Compare the generated C header and module map with the bundled framework    |
-| `prepare-native` / `native-verify` | Build when required / verify the universal macOS framework and receipt      |
+| Task                 | SDK coverage                                                                |
+| -------------------- | --------------------------------------------------------------------------- |
+| `check`              | Rust source and binding checks, strict Swift tests and Swift consumer       |
+| `check-distribution` | Framework, Swift release build, distribution fixtures and installed clients |
+| `check-source`       | Rust formatting, Clippy and workspace tests with `--locked --offline`       |
+| `check-bindings`     | Shared lint and generated C header validation                               |
+| `test`               | Swift tests with warnings treated as errors                                 |
+| `test-consumer`      | Installed Swift products, geometry, filters and native API signatures       |
+| `prepare-native`     | Verify the universal macOS framework and rebuild it if needed               |
 
-Use `mise exec -- make lint` to check owned source and `mise exec -- make format`
-to format it.
+Use `mise run sdk-tooling -- quality check` to lint owned source and `quality format`
+with the same task to format it. After `mise run prepare-native`, use
+`mise run sdk-tooling -- check-binding c` for the C ABI fixture.
 The Rust integration suite covers geometry, display selection and the JSON contracts
 for placement and movement requests.
 Language and installed-consumer fixtures also check coordinate marshalling, typed
@@ -300,7 +299,7 @@ The `[distribution]` section of [`sdk-tooling.toml`](sdk-tooling.toml) selects t
 macOS and Windows x64 checks. From a clean, committed checkout on macOS:
 
 ```sh
-mise exec -- make check-distribution
+mise run check-distribution
 ```
 
 After the intended commit is on GitHub's `main`, run the hosted macOS and
@@ -318,10 +317,12 @@ It checks public geometry, filtering, and native operation signatures with
 synthetic values. See the [owned platform checks](#owned-platform-acceptance) for
 live window-list verification.
 
-`test-installed-consumers` requires a clean committed checkout, pinned Rust and Xcode on
-macOS. The Rust client uses a local Git mirror and fetches registry
-dependencies into a fresh cache before locked offline checks. The C client runs the
-same ABI fixture as `test-c` using the copied framework and its public header.
+The installed-client check requires a clean committed checkout, pinned Rust and
+Xcode on macOS. Run `mise run sdk-tooling -- rust-c-consumers` after
+`mise run prepare-native` to run it separately. The Rust client uses a local Git
+mirror and fetches registry dependencies into a fresh cache before locked offline
+checks. The C client runs the same ABI fixture as `check-binding c` against the
+copied framework and its public header.
 Both clients test synthetic placement and missing-display fallback.
 For shallow checkouts, pass a complete repository/bundle with
 `mise run sdk-tooling -- rust-c-consumers --git-source <path>`; retain results
@@ -329,13 +330,14 @@ with an unused `--evidence` path outside the checkout. This does not test remote
 credentials, Windows DLLs or a framework rebuild.
 
 `Artifacts/CWindowManagement.xcframework` and `Artifacts/native-build.json` are local
-build outputs. Run `mise exec -- make prepare-native` before using the checkout
+build outputs. Run `mise run prepare-native` before using the checkout
 as a Swift dependency. It verifies the local framework and rebuilds it when required.
 The build
 generates the C header and module map under `crates/ffi/` and
 bundles them in the XCFramework. Git ignores the local copies. To generate only
-these files, run `mise exec -- make generate-header`. Use `mise exec -- make native-verify`
-to verify the bundled declarations and framework receipt. Test-only Rust edits do not invalidate them.
+these files, run `mise run sdk-tooling -- c-headers generate`. Use
+`mise run sdk-tooling -- xcframework --verify` to verify the bundled declarations
+and framework receipt. Test-only Rust edits do not invalidate them.
 The receipt records the native build policy and its inputs.
 SDK Tooling reads original license files from the Cargo archives verified against
 `Cargo.lock` and verifies the Rust library copyright HTML from the pinned
