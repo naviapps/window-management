@@ -22,12 +22,10 @@ private func checkPublicConformances() {
 
   func sendable<T: Sendable>(_: T.Type) {}
   sendable(FocusedWindowCommand.self)
-  sendable((any DisplayProviding).self)
   sendable((any WindowHitTesting).self)
   sendable((any WindowSnapshotProviding).self)
   sendable((any WindowSnapshotResolving).self)
 
-  let _: any DisplayProviding = AppKitDisplayProvider()
   let _: any WindowHitTesting = WindowHitTester()
   let _: any WindowSnapshotProviding & WindowSnapshotResolving = WindowSnapshotQuery()
   let _: (AXUIElement) -> CGRect? = WindowPlacer.capturedWindowFrame

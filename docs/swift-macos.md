@@ -1,12 +1,11 @@
 # Swift window queries and control on macOS
 
-Use `WindowManagementMacOS` for live window queries, display geometry and
-Accessibility operations backed by Rust.
+Use `WindowManagementMacOS` for live window queries and Accessibility operations
+backed by Rust.
 
 - `WindowSnapshotQuery` for Core Graphics window-list snapshots.
 - `WindowHitTester` for Core Graphics window-list hit testing.
 - `AccessibilityWindowCapture` for the live Accessibility window at a point.
-- `AppKitDisplayProvider` for current display geometry in AppKit coordinates.
 - `WindowPlacer` for focused-window placement and movement or placement of a captured window.
 - `FocusedWindowCommand` for close, minimize and full-screen requests.
 
@@ -82,8 +81,7 @@ func toggleFullScreen() throws {
 Accessibility coordinates, with the origin at the primary display's top-left
 corner. Y increases downward, so grid row zero is at the top and displays above
 the primary display have negative y coordinates. The first AppKit screen is the
-primary display for `DisplayTarget.main`. `AppKitDisplayProvider.displays()`
-returns frames in AppKit's bottom-left coordinate space.
+primary display for `DisplayTarget.main`.
 
 Focused placement and movement default to `.firstDisplay` when the requested
 display cannot be resolved. Use `.none` to report an unresolved display.

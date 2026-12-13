@@ -65,7 +65,6 @@ final class WindowManagementMacOSPublicAPITests: XCTestCase {
     withExtendedLifetime(snapshot) {}
     XCTAssertEqual(WindowSnapshotQueryError.windowListUnavailable, .windowListUnavailable)
     XCTAssertNotNil(NSRunningApplicationBundleIdentifierProvider())
-    XCTAssertNotNil(AppKitDisplayProvider())
   }
 
   func testPublicQueryValueConformances() throws {
