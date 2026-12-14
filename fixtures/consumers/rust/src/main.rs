@@ -102,7 +102,7 @@ fn main() {
 fn check_macos_window_management() {
     use window_management::MoveRequest;
     use window_management_macos::{
-        DisplayFallback, MainThreadMarker, Query, Selection, WindowList, WindowPlacementError,
+        DisplayFallback, MainThreadMarker, Query, Selection, WindowPlacementError,
         move_focused_window, place_focused_window,
     };
 
@@ -137,7 +137,7 @@ fn check_macos_window_management() {
         ..SnapshotFilter::default()
     };
     match Query::new(Selection::All, &filter).read() {
-        Some(WindowList::Windows(windows)) => {
+        Some(windows) => {
             assert!(
                 windows
                     .iter()
@@ -146,6 +146,5 @@ fn check_macos_window_management() {
             println!("Native Rust window search accepted only the consumer process.");
         }
         None => println!("Native Rust window search is unavailable without a window server."),
-        Some(WindowList::Owner(_)) => panic!("Window search returned the wrong result"),
     }
 }

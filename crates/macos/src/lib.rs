@@ -36,15 +36,6 @@ pub enum Selection {
     First,
     AtPoint { x: f64, y: f64 },
     Window(u32),
-    Owner(u32),
-}
-
-/// Result of a window-list request. An empty result means the list was available.
-#[derive(Debug, Serialize)]
-#[serde(untagged)]
-pub enum WindowList {
-    Windows(Vec<WindowSnapshot>),
-    Owner(Option<i32>),
 }
 
 /// A copied window snapshot. Strings are absent when the system omits the metadata.
@@ -98,10 +89,10 @@ impl<'a> Query<'a> {
     }
 
     /// Read the system list using the native window and application lookup.
-    /// None indicates the window server is unavailable.
-    pub fn read(&self) -> Option<WindowList> {
+    /// None indicates the window server is unavailable. An empty list means no matches.
+    pub fn read(&self) -> Option<Vec<WindowSnapshot>> {
         let (options, relative) = match self.selection {
-            Selection::Window(id) | Selection::Owner(id) => (
+            Selection::Window(id) => (
                 CGWindowListOption::OptionIncludingWindow
                     | CGWindowListOption::ExcludeDesktopElements,
                 id,
@@ -121,7 +112,7 @@ impl<'a> Query<'a> {
         relative_window: u32,
         owner: impl Fn(i32) -> Option<String>,
         transform_point: impl FnOnce(f64, f64) -> (f64, f64),
-    ) -> Option<WindowList> {
+    ) -> Option<Vec<WindowSnapshot>> {
         let array = CGWindowListCopyWindowInfo(
             CGWindowListOption::from_bits_retain(options),
             relative_window,
@@ -139,7 +130,7 @@ impl<'a> Query<'a> {
         array: &CFArray,
         owner: impl Fn(i32) -> Option<String>,
         transform_point: impl FnOnce(f64, f64) -> (f64, f64),
-    ) -> WindowList {
+    ) -> Vec<WindowSnapshot> {
         let mut query = *self;
         if let Selection::AtPoint { x, y } = query.selection {
             let (x, y) = transform_point(x, y);
@@ -147,30 +138,16 @@ impl<'a> Query<'a> {
         }
         // CGWindowListCopyWindowInfo returns an array of Core Foundation dictionaries.
         let rows = unsafe { array.cast_unchecked::<CFType>() };
-        let entries = rows
-            .iter()
-            .filter_map(|value| value.downcast::<CFDictionary>().ok());
-        if let Selection::Owner(target) = self.selection {
-            // The AX resolver needs the first matching CG owner regardless of layer or geometry.
-            return WindowList::Owner(
-                entries
-                    .filter_map(|entry| {
-                        let values = unsafe { entry.cast_unchecked::<CFString, CFType>() };
-                        (window_id(values) == Some(target)).then(|| process_id(values))
-                    })
-                    .next()
-                    .flatten(),
-            );
-        }
-        let matches = entries.filter_map(|entry| {
+        let matches = rows.iter().filter_map(|value| {
+            let entry = value.downcast::<CFDictionary>().ok()?;
             let values = unsafe { entry.cast_unchecked::<CFString, CFType>() };
             query.snapshot(values, &owner)
         });
-        WindowList::Windows(if matches!(self.selection, Selection::All) {
+        if matches!(self.selection, Selection::All) {
             matches.collect()
         } else {
             matches.take(1).collect()
-        })
+        }
     }
 
     fn snapshot(

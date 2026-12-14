@@ -351,7 +351,7 @@ fn focused_effects_reject_background_threads() {
 
 #[repr(C)]
 pub struct MacOSWindowListRequest {
-    /// 0 all matches, 1 first match, 2 hit test, 3 exact window, 4 exact window owner.
+    /// 0 all matches, 1 first match, 2 hit test, 3 exact window.
     pub selection: u32,
     pub options: u32,
     pub relative_window_identifier: u32,
@@ -360,9 +360,9 @@ pub struct MacOSWindowListRequest {
     pub y: f64,
 }
 
-/// Returns owned JSON containing window snapshots (or an optional process ID for
-/// owner queries). A null result indicates an unavailable source or unsupported OS.
-/// Destroy the result with window_management_json_destroy.
+/// Returns an owned JSON array of window snapshots. An empty array means no matches.
+/// A null result indicates an unavailable source or unsupported OS. An invalid
+/// selection returns a JSON error. Destroy a result with window_management_json_destroy.
 ///
 /// # Safety
 /// The optional filter must be live and immutable. Nonempty levels must be readable
@@ -407,7 +407,6 @@ pub unsafe extern "C" fn window_management_macos_window_list(
                 y: request.y,
             },
             3 => Selection::Window(request.target_window_identifier),
-            4 => Selection::Owner(request.target_window_identifier),
             _ => return Box::into_raw(Box::new(Json::invalid())),
         };
         let Some(levels) = (unsafe { super::borrowed_slice(levels, level_count) }) else {

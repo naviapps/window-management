@@ -136,6 +136,13 @@ int main(void) {
     check_captured_window_placement();
     check_focused_window_requests();
     check_value_projection();
+#ifdef __APPLE__
+    WindowManagementMacOSWindowListRequest retired_owner_request = {.selection = 4};
+    WindowManagementJson *invalid_selection = window_management_macos_window_list(
+        retired_owner_request, NULL, NULL, 0, NULL, NULL, NULL, NULL);
+    assert(invalid_selection && window_management_json_view(invalid_selection).code == 1);
+    window_management_json_destroy(invalid_selection);
+#endif
     const char *filter_json = "{\"includedOwnerApplicationIdentifiers\":[\"\"],"
                               "\"includedWindowIdentifiers\":[18446744073709551615]}";
     WindowManagementJson *filter_json_owner = NULL;
