@@ -6,8 +6,7 @@ backed by Rust.
 - `WindowSnapshotQuery` for Core Graphics window-list snapshots.
 - `WindowHitTester` for Core Graphics window-list hit testing.
 - `AccessibilityWindowCapture` for the live Accessibility window at a point.
-- `WindowPlacer` for focused-window placement and movement or placement of a captured window.
-- `FocusedWindowCommand` for close, minimize and full-screen requests.
+- `WindowPlacer` for reading the frame of a captured Accessibility window and placing it.
 
 ## Querying windows
 
@@ -63,46 +62,9 @@ Snapshot queries do not filter by alpha.
 
 ## Controlling the focused window
 
-Call these operations on the main actor after the host has obtained
-Accessibility permission.
-
-```swift
-import WindowManagement
-import WindowManagementMacOS
-
-@MainActor
-func moveToNextDisplay() throws {
-  try WindowPlacer.moveFocusedWindow(.init(direction: .next))
-}
-
-@MainActor
-func toggleFullScreen() throws {
-  try FocusedWindowCommand.toggleFullScreen.perform()
-}
-```
-
-`WindowPlacer.placeFocusedWindow(_:displayFallback:)` accepts a
-`WindowPlacementRequest`. Placement and movement convert display geometry to
-Accessibility coordinates, with the origin at the primary display's top-left
-corner. Y increases downward, so grid row zero is at the top and displays above
-the primary display have negative y coordinates. The first AppKit screen is the
-primary display for `DisplayTarget.main`.
-
-Focused placement and movement default to `.firstDisplay` when the requested
-display cannot be resolved. Use `.none` to report an unresolved display.
-Both operations resolve one focused Accessibility window. Containing-display
-placement and adjacent-display moves read and write that same window. They
-write only position when the size already matches. An adjacent-display move
-leaves a window already on the only display unchanged. Placement on an explicit
-display skips the frame read and writes position and size. When Accessibility
-reports a read-only size, a required resize fails before the position write.
-
-`FocusedWindowCommand.close` presses the captured window's native close button.
-Minimize writes the Accessibility minimized attribute. Toggle full screen reads
-the current Boolean and writes its inverse to the same window. Missing close
-support or full-screen state produces an error. A successful request means
-the window accepted it. The target application controls prompts, saving, and
-when the resulting transition completes.
+Use the main-thread entry points for focused placement, movement, and close,
+minimize, or full-screen requests. See the [Rust](../README.md#rust) and
+[C](../README.md#c) installation sections.
 
 ## Capturing a window at a point
 
@@ -127,7 +89,8 @@ with a `WindowPlacementRequest` and a live `AXUIElement`. The call borrows the
 element until it returns. It sets a 0.2-second messaging timeout on that element,
 reads its current frame, and applies the request to that element. The host
 selects the element and checks that it still belongs to the intended application.
-The default display fallback is `.none`.
+The default display fallback is `.none`. Placement uses Accessibility coordinates
+with Y increasing downward from the primary display's top-left corner.
 
 To inspect an already captured element, use `WindowPlacer.capturedWindowFrame(_:)`.
 The synchronous read uses the caller's thread and the element's current timeout.
@@ -144,9 +107,9 @@ unavailable window or frame, an unresolved display, and a frame write failure.
 
 ## Migrating Swift window control
 
-Use the static `WindowPlacer` operations in place of instance methods targeting
-`.focused`. For synthetic placement and movement, use `WindowRequestResolver`
-with your own display and frame values.
+Use `WindowPlacer.placeCapturedWindow` to apply placement to an Accessibility
+element the host selected. For synthetic placement and movement, use
+`WindowRequestResolver` with your own display and frame values.
 
 This revision retires `AXWindowController`, `WindowTarget`, the Swift control
 and role protocols, and the provider-injected `WindowPlacer` initializer. The

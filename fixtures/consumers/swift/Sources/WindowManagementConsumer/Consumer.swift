@@ -21,7 +21,6 @@ private func checkPublicConformances() {
   value(DisplayCycleDirection.self)
 
   func sendable<T: Sendable>(_: T.Type) {}
-  sendable(FocusedWindowCommand.self)
   sendable((any WindowHitTesting).self)
   sendable((any WindowSnapshotProviding).self)
   sendable((any WindowSnapshotResolving).self)
@@ -32,14 +31,6 @@ private func checkPublicConformances() {
   let _:
     @MainActor (WindowPlacementRequest, AXUIElement, DisplayFallback)
       throws(CapturedWindowPlacementError) -> Void = WindowPlacer.placeCapturedWindow
-  let _: @MainActor (WindowPlacementRequest, DisplayFallback) throws(WindowPlacementError) -> Void =
-    WindowPlacer.placeFocusedWindow
-  let _: @MainActor (WindowMoveRequest, DisplayFallback) throws(WindowPlacementError) -> Void =
-    WindowPlacer.moveFocusedWindow
-
-  for command in [FocusedWindowCommand.close, .minimize, .toggleFullScreen] {
-    let _: @MainActor () throws(FocusedWindowCommandError) -> Void = command.perform
-  }
 }
 
 @main

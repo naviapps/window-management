@@ -6,22 +6,11 @@ import XCTest
 
 @MainActor
 final class WindowManagementMacOSPublicAPITests: XCTestCase {
-  func testNativeWindowControlIsUsableFromPublicImport() {
-    let _:
-      @MainActor (WindowPlacementRequest, DisplayFallback) throws(WindowPlacementError)
-        -> Void = WindowPlacer.placeFocusedWindow
-    let _:
-      @MainActor (WindowMoveRequest, DisplayFallback) throws(WindowPlacementError)
-        -> Void = WindowPlacer.moveFocusedWindow
-    let _: @MainActor () throws(FocusedWindowCommandError) -> Void =
-      FocusedWindowCommand.close.perform
+  func testCapturedWindowPlacementIsUsableFromPublicImport() {
     let _: (AXUIElement) -> CGRect? = WindowPlacer.capturedWindowFrame
     let _:
       @MainActor (WindowPlacementRequest, AXUIElement, DisplayFallback)
         throws(CapturedWindowPlacementError) -> Void = WindowPlacer.placeCapturedWindow
-
-    assertSendableValue(FocusedWindowCommand.minimize)
-    assertSendableValue(FocusedWindowCommand.toggleFullScreen)
   }
 
   func testAccessibilityCaptureRejectsAnInvalidPointBeforeInvokingEitherCallback() {

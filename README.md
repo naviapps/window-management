@@ -159,29 +159,26 @@ let leftHalf = WindowPlacementCalculator.frame(
 )
 ```
 
-For live macOS placement, call the native adapter from the main actor after the
-host has obtained Accessibility permission:
+To place a live Accessibility window captured by the host, call the native
+adapter from the main actor after obtaining Accessibility permission:
 
 ```swift
+import ApplicationServices
 import WindowManagement
 import WindowManagementMacOS
 
 @MainActor
-func placeFocusedWindow() throws {
-  try WindowPlacer.placeFocusedWindow(
+func centerCapturedWindow(_ window: AXUIElement) throws {
+  try WindowPlacer.placeCapturedWindow(
     .init(placement: .centered(widthRatio: 0.8, heightRatio: 0.8)),
-    displayFallback: .none
+    on: window
   )
 }
 ```
 
-Use `WindowPlacer.moveFocusedWindow` for an adjacent-display move and
-`FocusedWindowCommand` for close, minimize, and full-screen requests. For the
-window at a point, use
-[Accessibility window capture](docs/swift-macos.md#capturing-a-window-at-a-point)
-then [place the captured window](docs/swift-macos.md#placing-a-captured-window).
-See the [Swift migration guide](docs/swift-macos.md#migrating-swift-window-control)
-for the retired controller and provider APIs.
+The Swift adapter can capture the window at a point and place that same window.
+See [Accessibility window capture](docs/swift-macos.md#capturing-a-window-at-a-point)
+and the [Swift migration guide](docs/swift-macos.md#migrating-swift-window-control).
 
 ## Platform contracts
 

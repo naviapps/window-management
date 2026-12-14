@@ -15,29 +15,9 @@ public enum WindowPlacementError: Error, Equatable, Sendable {
 /// Failure to place a caller-supplied Accessibility window.
 public typealias CapturedWindowPlacementError = WindowPlacementError
 
-/// Places live macOS windows through the native Rust Accessibility implementation.
+/// Places captured macOS windows through the native Rust Accessibility implementation.
 @MainActor
 public enum WindowPlacer {
-  /// Places the window focused when the request begins. Explicit display targets
-  /// require no current frame read.
-  public static func placeFocusedWindow(
-    _ request: WindowPlacementRequest, displayFallback: DisplayFallback = .firstDisplay
-  ) throws(WindowPlacementError) {
-    try requireABI()
-    try check(
-      window_management_macos_place_focused_window(request.nativeValue, displayFallback.nativeValue)
-    )
-  }
-
-  /// Moves the window focused when the request begins to an adjacent ordered display.
-  public static func moveFocusedWindow(
-    _ request: WindowMoveRequest, displayFallback: DisplayFallback = .firstDisplay
-  ) throws(WindowPlacementError) {
-    try requireABI()
-    try check(
-      window_management_macos_move_focused_window(request.nativeValue, displayFallback.nativeValue))
-  }
-
   /// Reads a live Accessibility window's frame using its current messaging timeout.
   ///
   /// Returns nil if the frame is unavailable or does not have finite coordinates
