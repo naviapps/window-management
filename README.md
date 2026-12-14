@@ -262,7 +262,8 @@ revision and native distribution inputs are declared in [`sdk-tooling.toml`](sdk
 ```sh
 mise trust mise.toml
 mise install
-mise run sdk-tooling -- distribution prepare-rust
+mise exec -- rustup target add aarch64-apple-darwin x86_64-apple-darwin
+mise exec -- cargo fetch --locked
 mise run check
 ```
 
