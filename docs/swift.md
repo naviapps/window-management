@@ -12,9 +12,9 @@ Use `WindowSnapshot` and `WindowSnapshotFilter` for window metadata and filterin
 `WindowSnapshotProviding`, `WindowSnapshotResolving`, and
 `WindowHitTesting` define the provider boundaries.
 
-`WindowPlacementCalculator` provides placement calculations, with
-`DisplaySelector` and `DisplayMovement` for display targeting and moves.
-`WindowRequestResolver` plans from caller-supplied frames and displays.
+`WindowPlacementCalculator` calculates a placement within a supplied display area.
+`WindowRequestResolver` selects displays and plans placement and movement from
+caller-supplied frames and displays.
 Native operations use `WindowPlacementRequest` and `WindowMoveRequest`.
 
 Snapshot filters compile their immutable include/exclude sets in Rust. A value copy
@@ -46,15 +46,11 @@ windows whose centers lie in gaps between displays. Selection uses full display
 bounds, while placement and movement can use visible bounds for the resulting frame.
 Adjacent-display movement keeps the normalized frame when the window is already on
 the only display. A removed display identifier or a window outside all displays follows the
-selected fallback. `DisplaySelector` and native macOS focused operations
-default to first-display fallback. Request resolvers and captured-window
-placement default to no fallback.
-Direct selection uses the raw point and ordered
-index for direct selection. Request construction normalizes nonfinite point
-coordinates and negative ordered indexes to zero. Empty display lists never
-resolve. Geometry resolution does not query, select or restore a native window.
-`DisplaySelector.index(containing:in:)` returns the position in deterministic
-display order, including when input arrives unsorted.
+selected fallback. Native macOS focused operations default to first-display
+fallback. Request resolvers and captured-window placement default to no fallback.
+Request construction normalizes nonfinite point coordinates and negative ordered
+indexes to zero. An empty display list produces no frame. Geometry resolution
+operates on the supplied display and window values.
 Display order compares normalized x, y, width, and height, treating signed zeros as the
 same position. Equal frames sort by ascending identifier, with missing identifiers last.
 Equal sort keys retain input order.

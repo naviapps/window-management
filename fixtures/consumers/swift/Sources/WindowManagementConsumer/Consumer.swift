@@ -75,17 +75,15 @@ struct WindowManagementConsumer {
     try require(
       WindowRequestCodec.decodePlacement(WindowRequestCodec.encode(request)) == request,
       "The installed request codec changed a typed placement")
-    try require(
-      DisplaySelector.index(containing: .init(x: 0, y: 20), in: [display]) == 0,
-      "The installed package did not resolve a display point")
     let mirrored = Display(
       displayIdentifier: 9, frame: CGRect(x: -0.0, y: -0.0, width: 800, height: 600),
-      visibleFrame: area)
+      visibleFrame: CGRect(x: 0, y: 30, width: 800, height: 550))
+    let pointPlacement = WindowPlacementRequest(
+      placement: placement, display: .point(.init(x: 10, y: 10)))
     try require(
-      DisplaySelector.display(
-        for: .point(.init(x: 10, y: 10)), windowFrame: original, in: [display, mirrored],
-        fallback: .none) == display,
-      "The installed package did not break a signed-zero display tie by identifier")
+      WindowRequestResolver.placement(
+        pointPlacement, windowFrame: original, in: [mirrored, display]) == expected,
+      "The installed resolver did not break a signed-zero display tie by identifier")
 
     let savedSnapshot = Data(
       #"""

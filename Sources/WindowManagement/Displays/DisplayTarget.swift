@@ -13,7 +13,7 @@ public enum DisplayTarget: Equatable, Hashable, Sendable {
   case point(CGPoint)
   /// The display matching a platform-native display identifier.
   case displayIdentifier(UInt64)
-  /// A display by `DisplaySelector`'s deterministic ordered index.
+  /// A display by its index in deterministic display order.
   case orderedIndex(Int)
 }
 extension DisplayTarget {

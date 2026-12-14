@@ -28,29 +28,12 @@ final class WindowManagementPublicAPITests: XCTestCase {
       CGRect(x: 0, y: 0, width: 500, height: 800)
     )
     XCTAssertEqual(
-      DisplaySelector.display(
-        for: DisplayTarget.main,
+      WindowRequestResolver.placement(
+        WindowPlacementRequest(placement: placement, display: .main),
         windowFrame: snapshot.frame,
-        in: [display],
-        fallback: DisplayFallback.none
+        in: [display]
       ),
-      display
-    )
-    XCTAssertEqual(DisplaySelector.index(containing: CGPoint(x: 1, y: 1), in: [display]), 0)
-    XCTAssertEqual(
-      DisplaySelector.adjacentIndex(
-        from: 0,
-        direction: DisplayCycleDirection.next,
-        displayCount: 1
-      ),
-      0
-    )
-    XCTAssertEqual(
-      DisplayMovement.centerPreservingSize(
-        windowFrame: snapshot.frame,
-        in: display.visibleFrame
-      ).size,
-      snapshot.frame.size
+      CGRect(x: 0, y: 40, width: 500, height: 720)
     )
   }
 

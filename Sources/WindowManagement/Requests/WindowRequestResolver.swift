@@ -22,19 +22,12 @@ public enum WindowRequestResolver {
     _ request: WindowMoveRequest, windowFrame: CGRect, in displays: [Display],
     fallback: DisplayFallback = .none
   ) -> CGRect? {
-    movementPlan(request, windowFrame: windowFrame, in: displays, fallback: fallback)?.frame
-  }
-
-  package static func movementPlan(
-    _ request: WindowMoveRequest, windowFrame: CGRect, in displays: [Display],
-    fallback: DisplayFallback
-  ) -> (frame: CGRect, requiresFrameWrite: Bool)? {
     let result = displays.withNativeDisplays {
       window_management_movement_plan(
         request.nativeValue, windowFrame.nativeRect, $0.baseAddress, $0.count,
         fallback.nativeValue)
     }
     precondition(result.code != 1, "Invalid native movement request")
-    return result.code == 0 ? (result.frame.cgRect, result.requires_frame_write != 0) : nil
+    return result.code == 0 ? result.frame.cgRect : nil
   }
 }
