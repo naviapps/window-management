@@ -236,28 +236,6 @@ pub unsafe extern "C" fn window_management_placement_resolve(
         |frame| super::RectResult { code: 0, frame },
     )
 }
-/// Resolve movement. Result codes: 0 resolved, 1 invalid request or buffer,
-/// 2 display not found.
-///
-/// # Safety
-/// Nonempty displays must be readable and aligned for count values. Displays are
-/// borrowed during the call.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn window_management_movement_resolve(
-    request: MoveRequestValue,
-    window: Rect,
-    displays: *const Display,
-    count: usize,
-    fallback: u32,
-) -> super::RectResult {
-    let plan =
-        unsafe { window_management_movement_plan(request, window, displays, count, fallback) };
-    super::RectResult {
-        code: plan.code,
-        frame: plan.frame,
-    }
-}
-
 #[repr(C)]
 pub struct MovementPlanResult {
     pub code: u32,
@@ -265,7 +243,8 @@ pub struct MovementPlanResult {
     pub frame: Rect,
 }
 
-/// Resolve movement with the same result codes as window_management_movement_resolve.
+/// Resolve movement. Result codes: 0 resolved, 1 invalid request or buffer,
+/// 2 display not found.
 /// On success, requires_frame_write compares against the normalized input window.
 ///
 /// # Safety

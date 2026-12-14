@@ -103,7 +103,6 @@ changed.
 
 `WindowPlacementError` distinguishes missing Accessibility permission, an
 unavailable window or frame, an unresolved display, and a frame write failure.
-`CapturedWindowPlacementError` is an alias for the same error type.
 
 ## Migrating Swift window control
 

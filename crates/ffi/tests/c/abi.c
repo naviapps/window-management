@@ -201,9 +201,6 @@ int main(void) {
     WindowManagementRect area = {0, 0, 100, 80};
     WindowManagementPlacement grid = {
         .kind = 1, .columns = 2, .rows = 1, .column = 1, .row = 0, .column_span = 1, .row_span = 1};
-    WindowManagementRectResult frame = window_management_placement(grid, area, 0);
-    assert(frame.code == 0 && frame.frame.x == 50 && frame.frame.width == 50 &&
-           frame.frame.height == 80);
     WindowManagementPlacementRequest raw = {
         .placement = {.kind = 2, .width_ratio = INFINITY, .height_ratio = NAN},
         .display = {.kind = 3, .identifier = UINT64_MAX}, .area = 1, .inset = INFINITY};
@@ -219,8 +216,10 @@ int main(void) {
         .frame = area, .visible_frame = area, .identifier = 0, .has_identifier = 1, .is_main = 1};
     WindowManagementPlacementRequest request = {
         .placement = grid, .display = {.kind = 3, .identifier = 0}, .area = 0, .inset = 0};
-    frame = window_management_placement_resolve(request, area, &display, 1, 0);
-    assert(frame.code == 0 && frame.frame.x == 50);
+    WindowManagementRectResult frame =
+        window_management_placement_resolve(request, area, &display, 1, 0);
+    assert(frame.code == 0 && frame.frame.x == 50 && frame.frame.width == 50 &&
+           frame.frame.height == 80);
     request.display.identifier = 99;
     assert(window_management_placement_resolve(request, area, &display, 1, 0).code == 2);
     assert(window_management_placement_resolve(request, area, &display, 1, 1).code == 0);
@@ -244,17 +243,14 @@ int main(void) {
            decoded.movement_request.preserves_relative_position == 0);
     free(copy);
     WindowManagementMoveRequest move = {.direction = 0, .preserves_relative_position = 1};
-    assert(window_management_movement_resolve(move, area, NULL, 0, 1).code == 2);
-    assert(window_management_movement_resolve(move, area, &display, SIZE_MAX, 1).code == 1);
+    assert(window_management_movement_plan(move, area, NULL, 0, 1).code == 2);
+    assert(window_management_movement_plan(move, area, &display, SIZE_MAX, 1).code == 1);
     assert(sizeof(WindowManagementMovementPlanResult) == 40);
     WindowManagementRect reversed = {60, 60, -20, -20};
     WindowManagementMovementPlanResult plan =
         window_management_movement_plan(move, reversed, &display, 1, 0);
     assert(plan.code == 0 && plan.requires_frame_write == 0 && plan.frame.x == 40 &&
            plan.frame.y == 40 && plan.frame.width == 20 && plan.frame.height == 20);
-    frame = window_management_movement_resolve(move, reversed, &display, 1, 0);
-    assert(frame.code == 0 && frame.frame.x == plan.frame.x && frame.frame.y == plan.frame.y &&
-           frame.frame.width == plan.frame.width && frame.frame.height == plan.frame.height);
     WindowManagementDisplay gap_displays[] = {
         {.frame = {100, -100, 300, 300}, .visible_frame = {100, -80, 300, 280}},
         {.frame = {-400, -100, 200, 300}, .visible_frame = {-400, -100, 200, 300}},
@@ -267,9 +263,9 @@ int main(void) {
     assert(frame.code == 0 && frame.frame.x == 100 && frame.frame.y == -80 &&
            frame.frame.height == 280);
     move.preserves_relative_position = 0;
-    frame = window_management_movement_resolve(move, spanning, gap_displays, 2, 0);
-    assert(frame.code == 0 && frame.frame.x == -400 && frame.frame.y == 0 &&
-           frame.frame.width == 200);
+    plan = window_management_movement_plan(move, spanning, gap_displays, 2, 0);
+    assert(plan.code == 0 && plan.requires_frame_write == 1 && plan.frame.x == -400 &&
+           plan.frame.y == 0 && plan.frame.width == 200);
     assert(window_management_display_index_containing_point(gap_displays, 2, 100, 0) == 1);
     assert(window_management_display_index_containing_point(gap_displays, 2, -25, 0) == -1);
     assert(window_management_display_index_containing_point(NULL, 0, 100, 0) == -1);
@@ -286,10 +282,17 @@ int main(void) {
     };
     assert(window_management_display_select(coincident, 2, 2, area, 10, 10, 0, 0, 0) == 0);
     const double smallest = DBL_TRUE_MIN;
-    frame = window_management_placement(fill_current.placement,
-                                        (WindowManagementRect){0, 0, 3 * smallest, 7 * smallest}, 1);
+    const WindowManagementRect tiny_area = {0, 0, 3 * smallest, 7 * smallest};
+    const WindowManagementDisplay tiny_display = {
+        .frame = tiny_area, .visible_frame = tiny_area, .is_main = 1};
+    WindowManagementPlacementRequest tiny_fill = {.inset = DBL_MAX};
+    frame = window_management_placement_resolve(tiny_fill, area, &tiny_display, 1, 0);
     assert(frame.code == 0 && frame.frame.x == 2 * smallest && frame.frame.y == 2 * smallest &&
            frame.frame.width == 0 && frame.frame.height == 4 * smallest);
+    tiny_fill.inset = INFINITY;
+    frame = window_management_placement_resolve(tiny_fill, area, &tiny_display, 1, 0);
+    assert(frame.code == 0 && frame.frame.x == 0 && frame.frame.y == 0 &&
+           frame.frame.width == tiny_area.width && frame.frame.height == tiny_area.height);
     WindowManagementDisplay precision_displays[] = {
         {.frame = {0, 0, 100, 100}, .visible_frame = {0, 0, 100, 100}},
         {.frame = {200, 0, 100, 100}, .visible_frame = {200, 0, 100, 100}},
@@ -298,9 +301,9 @@ int main(void) {
     assert(window_management_display_select(precision_displays, 2, 1, tiny, 0, 0, 0, 0, 0) == 0);
     frame = window_management_placement_resolve(fill_current, tiny, precision_displays, 2, 0);
     assert(frame.code == 0 && frame.frame.x == 0 && frame.frame.width == 100);
-    frame = window_management_movement_resolve(move, tiny, precision_displays, 2, 0);
-    assert(frame.code == 0 && frame.frame.x == 250 && frame.frame.y == 50 &&
-           frame.frame.width == tiny.width && frame.frame.height == tiny.height);
+    plan = window_management_movement_plan(move, tiny, precision_displays, 2, 0);
+    assert(plan.code == 0 && plan.requires_frame_write == 1 && plan.frame.x == 250 &&
+           plan.frame.y == 50 && plan.frame.width == tiny.width && plan.frame.height == tiny.height);
     const char *json = "{\"placement\":{\"kind\":\"fill\"}}";
     const char *bad = "{\"placement\":{\"kind\":\"fill\",\"extra\":0}}";
     WindowManagementJson *owner =

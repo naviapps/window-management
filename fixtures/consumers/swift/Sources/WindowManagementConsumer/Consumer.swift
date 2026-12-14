@@ -30,7 +30,7 @@ private func checkPublicConformances() {
   let _: (AXUIElement) -> CGRect? = WindowPlacer.capturedWindowFrame
   let _:
     @MainActor (WindowPlacementRequest, AXUIElement, DisplayFallback)
-      throws(CapturedWindowPlacementError) -> Void = WindowPlacer.placeCapturedWindow
+      throws(WindowPlacementError) -> Void = WindowPlacer.placeCapturedWindow
 }
 
 @main

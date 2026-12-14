@@ -1,7 +1,7 @@
 //! C ABI; input slices borrow caller storage only for the duration of a call.
 use window_management::{Display, DisplayQuery, Rect};
 
-pub const WINDOW_MANAGEMENT_ABI_VERSION: u32 = 12u32;
+pub const WINDOW_MANAGEMENT_ABI_VERSION: u32 = 13u32;
 
 fn sized_buffer<T>(pointer: *const T, count: usize) -> bool {
     !pointer.is_null()
@@ -47,38 +47,6 @@ pub extern "C" fn window_management_rect_normalize(rect: Rect) -> Rect {
 #[unsafe(no_mangle)]
 pub extern "C" fn window_management_rect_contains(rect: Rect, x: f64, y: f64) -> u32 {
     u32::from(rect.contains(x, y))
-}
-/// Placement kinds: 0 fill, 1 grid, 2 centered. Result codes: 0 success, 1 invalid kind.
-/// Grid counts, indices, spans and ratios are clamped. Row zero starts at minimum y.
-#[unsafe(no_mangle)]
-pub extern "C" fn window_management_placement(
-    placement: values::PlacementValue,
-    area: Rect,
-    inset: f64,
-) -> RectResult {
-    match placement.read() {
-        Some(value) => RectResult {
-            code: 0,
-            frame: value.frame(area, inset),
-        },
-        None => RectResult {
-            code: 1,
-            frame: Rect::default(),
-        },
-    }
-}
-#[unsafe(no_mangle)]
-pub extern "C" fn window_management_move(
-    window: Rect,
-    source: Rect,
-    target: Rect,
-    preserves_position: u32,
-) -> Rect {
-    if preserves_position == 0 {
-        window_management::center_preserving_size(window, target)
-    } else {
-        window_management::preserving_relative_position(window, source, target)
-    }
 }
 /// Return the number of indices written, or zero for empty input or invalid buffers/capacity.
 /// Output capacity must cover count.
@@ -169,12 +137,22 @@ mod tests {
     #[test]
     fn malformed_counts_and_alignment_fail_without_reading_foreign_storage() {
         unsafe {
-            let invalid = values::PlacementValue {
-                kind: 99,
+            let invalid = values::PlacementRequestValue {
+                placement: values::PlacementValue {
+                    kind: 99,
+                    ..Default::default()
+                },
                 ..Default::default()
             };
             assert_eq!(
-                window_management_placement(invalid, Rect::default(), 0.0).code,
+                values::window_management_placement_resolve(
+                    invalid,
+                    Rect::default(),
+                    std::ptr::null(),
+                    0,
+                    0
+                )
+                .code,
                 1
             );
             let display = Display {

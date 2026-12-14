@@ -97,8 +97,13 @@ declared minimum.
 
 Check `WINDOW_MANAGEMENT_ABI_VERSION` and use headers and native libraries
 from the same SDK build.
-With ABI 12, `window_management_placement_request_normalize` normalizes the
-placement, display target, and inset of a typed request in one call.
+ABI 13 uses `window_management_placement_resolve` for placement and
+`window_management_movement_plan` for adjacent-display movement.
+`window_management_placement_request_normalize` returns a normalized request
+for storage or reuse. For a supplied area, pass it as a single main display to
+the placement resolver. Placement requests normalize nonfinite insets to zero.
+Use a finite inset at or beyond half the shortest dimension to collapse it.
+Movement returns a frame and indicates whether it requires a write.
 `window_management_macos_window_list` returns owned JSON for visible windows,
 point hits, a known window, or its owner PID. A null result means the system list
 is unavailable. Destroy a result with `window_management_json_destroy`.

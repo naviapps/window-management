@@ -10,7 +10,7 @@ final class WindowManagementMacOSPublicAPITests: XCTestCase {
     let _: (AXUIElement) -> CGRect? = WindowPlacer.capturedWindowFrame
     let _:
       @MainActor (WindowPlacementRequest, AXUIElement, DisplayFallback)
-        throws(CapturedWindowPlacementError) -> Void = WindowPlacer.placeCapturedWindow
+        throws(WindowPlacementError) -> Void = WindowPlacer.placeCapturedWindow
   }
 
   func testAccessibilityCaptureRejectsAnInvalidPointBeforeInvokingEitherCallback() {

@@ -12,9 +12,6 @@ public enum WindowPlacementError: Error, Equatable, Sendable {
   case unsupportedPlatform
 }
 
-/// Failure to place a caller-supplied Accessibility window.
-public typealias CapturedWindowPlacementError = WindowPlacementError
-
 /// Places captured macOS windows through the native Rust Accessibility implementation.
 @MainActor
 public enum WindowPlacer {
@@ -37,7 +34,7 @@ public enum WindowPlacer {
   public static func placeCapturedWindow(
     _ request: WindowPlacementRequest, on window: AXUIElement,
     displayFallback: DisplayFallback = .none
-  ) throws(CapturedWindowPlacementError) {
+  ) throws(WindowPlacementError) {
     try requireABI()
     let status = withExtendedLifetime(window) {
       window_management_macos_place_window(
