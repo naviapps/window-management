@@ -52,15 +52,14 @@ struct WindowManagementConsumer {
     let placement = WindowPlacement.grid(
       columns: 2, rows: 1, column: 1, row: 0, columnSpan: 1, rowSpan: 1)
     let expected = CGRect(x: 400, y: 20, width: 400, height: 560)
-    try require(
-      WindowPlacementCalculator.frame(for: placement, in: area) == expected,
-      "The installed native geometry engine returned another frame")
     let smallest = CGFloat.leastNonzeroMagnitude
     let tinyArea = CGRect(x: 0, y: 0, width: 3 * smallest, height: 7 * smallest)
-    let insetFrame = WindowPlacementCalculator.frame(for: .fill, in: tinyArea, inset: 1)
+    let tinyDisplay = Display(frame: tinyArea, visibleFrame: tinyArea, isMain: true)
+    let insetFrame = WindowRequestResolver.placement(
+      .init(placement: .fill, display: .main, inset: 1), windowFrame: .zero, in: [tinyDisplay])
     try require(
-      insetFrame.origin == CGPoint(x: 2 * smallest, y: 2 * smallest)
-        && insetFrame.size == CGSize(width: 0, height: 4 * smallest),
+      insetFrame?.origin == CGPoint(x: 2 * smallest, y: 2 * smallest)
+        && insetFrame?.size == CGSize(width: 0, height: 4 * smallest),
       "The installed inset failed to collapse the shorter dimension")
     let request = WindowPlacementRequest(placement: placement)
     try require(

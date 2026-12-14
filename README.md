@@ -153,10 +153,17 @@ Calculate a frame from synthetic geometry without querying or controlling deskto
 import CoreGraphics
 import WindowManagement
 
-let leftHalf = WindowPlacementCalculator.frame(
-  for: .grid(columns: 2, rows: 1, column: 0, row: 0, columnSpan: 1, rowSpan: 1),
-  in: CGRect(x: 0, y: 0, width: 1440, height: 900)
+let display = Display(
+  frame: CGRect(x: 0, y: 0, width: 1440, height: 900),
+  visibleFrame: CGRect(x: 0, y: 44, width: 1440, height: 812),
+  isMain: true
 )
+let request = WindowPlacementRequest(
+  placement: .grid(columns: 2, rows: 1, column: 0, row: 0, columnSpan: 1, rowSpan: 1),
+  display: .main,
+  inset: 8
+)
+let leftHalf = WindowRequestResolver.placement(request, windowFrame: .zero, in: [display])
 ```
 
 To place a live Accessibility window captured by the host, call the native

@@ -2,6 +2,40 @@ import WindowManagement
 import XCTest
 
 final class WindowRequestResolverTests: XCTestCase {
+  func testFillReturnsInsetDisplayArea() {
+    let area = CGRect(x: 10, y: 20, width: 300, height: 200)
+    let display = Display(frame: area, visibleFrame: area, isMain: true)
+
+    XCTAssertEqual(
+      WindowRequestResolver.placement(
+        .init(placement: .fill, display: .main, inset: 10), windowFrame: .zero, in: [display]),
+      CGRect(x: 20, y: 30, width: 280, height: 180))
+  }
+
+  func testGridPreservesSubnormalCoordinatesAcrossTheNativeBoundary() {
+    let smallest = CGFloat.leastNonzeroMagnitude
+    let area = CGRect(x: 0, y: 0, width: 2 * smallest, height: 2 * smallest)
+    let display = Display(frame: area, visibleFrame: area, isMain: true)
+    let placement = WindowPlacement.grid(
+      columns: 8, rows: 8, column: 4, row: 4, columnSpan: 4, rowSpan: 4)
+
+    XCTAssertEqual(
+      WindowRequestResolver.placement(
+        .init(placement: placement, display: .main), windowFrame: .zero, in: [display]),
+      CGRect(x: smallest, y: smallest, width: smallest, height: smallest))
+  }
+
+  func testCenteredClampsNonFiniteRatios() {
+    let area = CGRect(x: 0, y: 0, width: 200, height: 100)
+    let display = Display(frame: area, visibleFrame: area, isMain: true)
+    let placement = WindowPlacement.centered(widthRatio: .infinity, heightRatio: .nan)
+
+    XCTAssertEqual(
+      WindowRequestResolver.placement(
+        .init(placement: placement, display: .main), windowFrame: .zero, in: [display]),
+      CGRect(x: 0, y: 50, width: 200, height: 0))
+  }
+
   func testMovementPreservesSubnormalFrameDimensionsAcrossTheNativeBoundary() {
     let current = CGRect(x: 0, y: 0, width: 100, height: 100)
     let next = CGRect(x: 200, y: 0, width: 100, height: 100)

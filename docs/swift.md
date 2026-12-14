@@ -12,7 +12,6 @@ Use `WindowSnapshot` and `WindowSnapshotFilter` for window metadata and filterin
 `WindowSnapshotProviding`, `WindowSnapshotResolving`, and
 `WindowHitTesting` define the provider boundaries.
 
-`WindowPlacementCalculator` calculates a placement within a supplied display area.
 `WindowRequestResolver` selects displays and plans placement and movement from
 caller-supplied frames and displays.
 Native operations use `WindowPlacementRequest` and `WindowMoveRequest`.
@@ -59,6 +58,7 @@ constructed or restored from saved display metadata.
 Containment and overlap use exact binary coordinates after normalization, and center
 ties use the exact midpoint even when it cannot be represented by a floating-point
 value. Frame normalization and placement output retain their floating-point calculations.
+Placement requests normalize negative and nonfinite insets to zero.
 An inset at or beyond half the shortest dimension collapses that dimension at its rounded
 midpoint and reduces the other dimension by the shortest dimension.
 Grid offsets and extents are fractions of the inset display area. A full span preserves

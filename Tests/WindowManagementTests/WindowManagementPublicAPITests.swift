@@ -24,7 +24,11 @@ final class WindowManagementPublicAPITests: XCTestCase {
     XCTAssertTrue(filter.includes(snapshot))
     XCTAssertEqual(display.frame(for: DisplayArea.visible), display.visibleFrame)
     XCTAssertEqual(
-      WindowPlacementCalculator.frame(for: placement, in: display.frame),
+      WindowRequestResolver.placement(
+        .init(placement: placement, display: .main, area: .full),
+        windowFrame: snapshot.frame,
+        in: [display]
+      ),
       CGRect(x: 0, y: 0, width: 500, height: 800)
     )
     XCTAssertEqual(
@@ -55,11 +59,12 @@ final class WindowManagementPublicAPITests: XCTestCase {
   func testDocumentationExamplesAreUsableWithoutTestableImport() {
     let display = Display(
       frame: CGRect(x: 0, y: 0, width: 1440, height: 900),
-      visibleFrame: CGRect(x: 0, y: 44, width: 1440, height: 812)
+      visibleFrame: CGRect(x: 0, y: 44, width: 1440, height: 812),
+      isMain: true
     )
-    let frame = WindowPlacementCalculator.frame(
-      for: .grid(columns: 2, rows: 1, column: 0, row: 0, columnSpan: 1, rowSpan: 1),
-      in: display.visibleFrame,
+    let request = WindowPlacementRequest(
+      placement: .grid(columns: 2, rows: 1, column: 0, row: 0, columnSpan: 1, rowSpan: 1),
+      display: .main,
       inset: 8
     )
     let snapshot = WindowSnapshot(
@@ -71,7 +76,9 @@ final class WindowManagementPublicAPITests: XCTestCase {
       frame: CGRect(x: 120, y: 80, width: 900, height: 640),
     )
 
-    XCTAssertEqual(frame, CGRect(x: 8, y: 52, width: 712, height: 796))
+    XCTAssertEqual(
+      WindowRequestResolver.placement(request, windowFrame: .zero, in: [display]),
+      CGRect(x: 8, y: 52, width: 712, height: 796))
     XCTAssertEqual(snapshot.ownerBundleIdentifier, "com.example.editor")
   }
 }
