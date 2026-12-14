@@ -35,6 +35,11 @@ before enrichment. The adapter does not cache window or process metadata across
 calls. Laziness reduces decoding and enrichment work; it does not reduce the
 one Core Graphics list call or retain less than the returned native array.
 
+The native adapter resolves owner bundle identifiers by default. Pass a
+`WindowOwnerBundleIdentifierProviding` to `WindowSnapshotQuery` to supply your
+own identifiers. Hit testing uses Core Graphics coordinates. Pass
+`pointTransform` to convert the point after the list is available.
+
 Hit testing and snapshot queries consider normal-level windows by default. To
 include a floating palette when choosing the window at a point, pass the exact
 Core Graphics levels to the hit tester:
@@ -150,6 +155,9 @@ window ID, window state and role reads, raise and lower, and explicit Boolean
 minimized and full-screen setters. Use `WindowSnapshotQuery.snapshot(for:)` to
 look up window metadata by Core Graphics ID. For placement of a specific
 Accessibility window, pass the element your host captured.
+
+If you previously passed `NSRunningApplicationBundleIdentifierProvider` to a
+snapshot query, use the default `WindowSnapshotQuery()` initializer.
 
 The SDK checks authorization as needed. The host presents permission prompts
 and owns shortcuts, automation policy, persistence, and user interface.

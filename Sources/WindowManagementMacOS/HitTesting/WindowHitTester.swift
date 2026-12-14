@@ -5,12 +5,12 @@ import WindowManagement
 /// A native window with zero overall alpha does not count as a hit.
 public struct WindowHitTester: WindowHitTesting, Sendable {
   private let request: WindowListRequest
-  private let pointTransform: @Sendable (CGPoint) -> CGPoint
+  private let pointTransform: (@Sendable (CGPoint) -> CGPoint)?
   private let native: NativeWindowList
 
   /// Creates a hit tester for normal-level windows using the system window list.
   public init(
-    pointTransform: @escaping @Sendable (CGPoint) -> CGPoint = { $0 },
+    pointTransform: (@Sendable (CGPoint) -> CGPoint)? = nil,
     filter: WindowSnapshotFilter = .init()
   ) {
     self.init(
@@ -27,7 +27,7 @@ public struct WindowHitTester: WindowHitTesting, Sendable {
   /// mouse input or whether a point falls in a transparent area.
   public init(
     windowLevels: Set<CGWindowLevel>,
-    pointTransform: @escaping @Sendable (CGPoint) -> CGPoint = { $0 },
+    pointTransform: (@Sendable (CGPoint) -> CGPoint)? = nil,
     filter: WindowSnapshotFilter = .init()
   ) {
     self.init(
@@ -41,7 +41,7 @@ public struct WindowHitTester: WindowHitTesting, Sendable {
   init(
     request: WindowListRequest = .onScreenWindows,
     listProvider: (any WindowListProviding)?,
-    pointTransform: @escaping @Sendable (CGPoint) -> CGPoint = { $0 },
+    pointTransform: (@Sendable (CGPoint) -> CGPoint)? = nil,
     ownerBundleIdentifierProvider: (any WindowOwnerBundleIdentifierProviding)? = nil,
     filter: WindowSnapshotFilter = .init(),
     windowLayers: Set<CGWindowLevel> = [0]

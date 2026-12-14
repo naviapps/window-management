@@ -9,32 +9,21 @@ final class WindowManagementSourceBoundaryTests: XCTestCase {
     for platformImport in ["AppKit", "ApplicationServices", "Cocoa"] {
       XCTAssertFalse(
         sourceText.containsImport(platformImport),
-        "\(platformImport) belongs to WindowManagementMacOS or host code, not the platform-neutral WindowManagement core."
+        "\(platformImport) belongs to platform adapters or host code."
       )
     }
     XCTAssertFalse(
       sourceText.contains("CGWindowList"),
-      "Live window querying belongs to WindowManagementMacOS or host code, not the platform-neutral WindowManagement core."
+      "Live window querying belongs to platform adapters or host code."
     )
   }
 
   func testMacOSSourceBoundaries() throws {
-    let sourceRoot = "Sources/WindowManagementMacOS"
-    let sources = try SourceBoundarySupport.sourceFiles(relativeRoot: sourceRoot)
+    let sources = try SourceBoundarySupport.sourceFiles(
+      relativeRoot: "Sources/WindowManagementMacOS")
     let sourceText = sources.map(\.text).joined(separator: "\n")
-    let runningApplications =
-      SourceBoundarySupport.repositoryRoot()
-      .appendingPathComponent(sourceRoot)
-      .appendingPathComponent("RunningApplications").path + "/"
-    let runningApplicationSources = sources.filter { $0.url.path.hasPrefix(runningApplications) }
     XCTAssertFalse(
-      runningApplicationSources.isEmpty, "RunningApplications should contain Swift files.")
-    for source in runningApplicationSources {
-      XCTAssertFalse(
-        source.text.containsImport("WindowManagement"),
-        "\(source.url.lastPathComponent) should stay at the AppKit/Darwin process boundary."
-      )
-    }
+      sourceText.containsImport("AppKit"), "The Rust macOS adapter owns AppKit integration.")
 
     let internalTypes = [
       "NativeWindowList",
@@ -45,7 +34,7 @@ final class WindowManagementSourceBoundaryTests: XCTestCase {
     for internalType in internalTypes {
       XCTAssertFalse(
         containsPublicDeclaration(named: internalType, in: sourceText),
-        "\(internalType) is an AppKit implementation detail and should not become public API."
+        "\(internalType) is internal to the native adapter."
       )
     }
     XCTAssertFalse(
