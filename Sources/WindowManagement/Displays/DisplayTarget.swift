@@ -17,12 +17,6 @@ public enum DisplayTarget: Equatable, Hashable, Sendable {
   case orderedIndex(Int)
 }
 extension DisplayTarget {
-  /// Canonical point and ordered index values, normalized by Rust.
-  public var normalized: Self {
-    let result = window_management_display_target_normalize(nativeValue)
-    precondition(result.code == 0, "Unsupported native display target")
-    return Self(nativeValue: result.value)
-  }
   init(nativeValue v: WindowManagementDisplayTarget) {
     switch v.kind {
     case 0: self = .main

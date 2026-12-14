@@ -18,12 +18,6 @@ public enum WindowPlacement: Equatable, Hashable, Sendable {
 }
 
 extension WindowPlacement {
-  /// Canonical executable grid values and ratios, normalized by Rust.
-  public var normalized: Self {
-    let result = window_management_placement_normalize(nativeValue)
-    precondition(result.code == 0, "Unsupported native placement")
-    return Self(nativeValue: result.value)
-  }
   var nativeValue: WindowManagementPlacement {
     var value = WindowManagementPlacement()
     switch self {

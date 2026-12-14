@@ -190,11 +190,10 @@ int main(void) {
     assert(window_management_rect_contains((WindowManagementRect){0, 0, 10, 10}, 10, 0) == 0);
     assert(window_management_abi_version() == WINDOW_MANAGEMENT_ABI_VERSION);
     assert(sizeof(WindowManagementRect) == 32 && sizeof(WindowManagementDisplay) == 80);
-    assert(sizeof(WindowManagementPlacement) == 72 &&
-           sizeof(WindowManagementPlacementResult) == 80);
-    assert(sizeof(WindowManagementDisplayTarget) == 40 &&
-           sizeof(WindowManagementDisplayTargetResult) == 48);
+    assert(sizeof(WindowManagementPlacement) == 72);
+    assert(sizeof(WindowManagementDisplayTarget) == 40);
     assert(sizeof(WindowManagementPlacementRequest) == 128 &&
+           sizeof(WindowManagementPlacementRequestResult) == 136 &&
            sizeof(WindowManagementMoveRequest) == 8);
     assert(sizeof(WindowManagementJsonView) == 24);
     assert(sizeof(WindowManagementWindowIdentity) == 16 &&
@@ -205,13 +204,17 @@ int main(void) {
     WindowManagementRectResult frame = window_management_placement(grid, area, 0);
     assert(frame.code == 0 && frame.frame.x == 50 && frame.frame.width == 50 &&
            frame.frame.height == 80);
-    WindowManagementPlacement centered = {.kind = 2, .width_ratio = INFINITY, .height_ratio = NAN};
-    WindowManagementPlacementResult normalized = window_management_placement_normalize(centered);
-    assert(normalized.code == 0 && normalized.value.width_ratio == 1 &&
-           normalized.value.height_ratio == 0);
-    WindowManagementDisplayTarget target = {.kind = 3, .identifier = UINT64_MAX};
-    assert(window_management_display_target_normalize(target).value.identifier == UINT64_MAX);
-    assert(window_management_inset_normalize(INFINITY) == 0);
+    WindowManagementPlacementRequest raw = {
+        .placement = {.kind = 2, .width_ratio = INFINITY, .height_ratio = NAN},
+        .display = {.kind = 3, .identifier = UINT64_MAX}, .area = 1, .inset = INFINITY};
+    WindowManagementPlacementRequestResult normalized =
+        window_management_placement_request_normalize(raw);
+    assert(normalized.code == 0 && normalized.value.placement.width_ratio == 1 &&
+           normalized.value.placement.height_ratio == 0);
+    assert(normalized.value.display.identifier == UINT64_MAX && normalized.value.area == 1 &&
+           normalized.value.inset == 0);
+    raw.display.kind = 99;
+    assert(window_management_placement_request_normalize(raw).code == 1);
     WindowManagementDisplay display = {
         .frame = area, .visible_frame = area, .identifier = 0, .has_identifier = 1, .is_main = 1};
     WindowManagementPlacementRequest request = {

@@ -69,26 +69,6 @@ impl PlacementValue {
     }
 }
 #[repr(C)]
-pub struct PlacementResult {
-    pub code: u32,
-    pub value: PlacementValue,
-}
-/// Normalize a typed placement using the same kind codes as geometry.
-/// Result codes: 0 success, 1 invalid kind.
-#[unsafe(no_mangle)]
-pub extern "C" fn window_management_placement_normalize(value: PlacementValue) -> PlacementResult {
-    match value.read() {
-        Some(v) => PlacementResult {
-            code: 0,
-            value: PlacementValue::from(v.normalized()),
-        },
-        None => PlacementResult {
-            code: 1,
-            value: PlacementValue::default(),
-        },
-    }
-}
-#[repr(C)]
 #[derive(Clone, Copy, Default)]
 pub struct SelectionValue {
     pub kind: u32,
@@ -141,32 +121,6 @@ impl SelectionValue {
         }
     }
 }
-#[repr(C)]
-pub struct SelectionResult {
-    pub code: u32,
-    pub value: SelectionValue,
-}
-/// Normalize a typed display target using the same kind codes as display selection.
-/// Result codes: 0 success, 1 invalid kind.
-#[unsafe(no_mangle)]
-pub extern "C" fn window_management_display_target_normalize(
-    value: SelectionValue,
-) -> SelectionResult {
-    match value.read() {
-        Some(v) => SelectionResult {
-            code: 0,
-            value: SelectionValue::from(v.normalized()),
-        },
-        None => SelectionResult {
-            code: 1,
-            value: SelectionValue::default(),
-        },
-    }
-}
-#[unsafe(no_mangle)]
-pub extern "C" fn window_management_inset_normalize(value: f64) -> f64 {
-    window_management::normalized_inset(value)
-}
 
 #[repr(C)]
 #[derive(Default)]
@@ -200,6 +154,31 @@ impl PlacementRequestValue {
         }
     }
 }
+
+#[repr(C)]
+pub struct PlacementRequestResult {
+    pub code: u32,
+    pub value: PlacementRequestValue,
+}
+
+/// Normalize a complete typed placement request using the shared Rust contract.
+/// Result codes: 0 success, 1 invalid placement, display or area tag.
+#[unsafe(no_mangle)]
+pub extern "C" fn window_management_placement_request_normalize(
+    request: PlacementRequestValue,
+) -> PlacementRequestResult {
+    match request.read() {
+        Some(value) => PlacementRequestResult {
+            code: 0,
+            value: PlacementRequestValue::from(value.normalized()),
+        },
+        None => PlacementRequestResult {
+            code: 1,
+            value: PlacementRequestValue::default(),
+        },
+    }
+}
+
 #[repr(C)]
 #[derive(Default)]
 pub struct MoveRequestValue {
