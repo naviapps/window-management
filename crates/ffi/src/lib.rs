@@ -1,7 +1,7 @@
 //! C ABI; input slices borrow caller storage only for the duration of a call.
 use window_management::{Display, DisplayQuery, Rect};
 
-pub const WINDOW_MANAGEMENT_ABI_VERSION: u32 = 14u32;
+pub const WINDOW_MANAGEMENT_ABI_VERSION: u32 = 15u32;
 
 fn sized_buffer<T>(pointer: *const T, count: usize) -> bool {
     !pointer.is_null()
@@ -129,7 +129,6 @@ pub extern "C" fn window_management_display_adjacent(index: i64, previous: u32, 
 mod macos;
 mod snapshots;
 mod values;
-mod windows;
 
 #[cfg(test)]
 mod tests {

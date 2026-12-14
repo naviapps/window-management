@@ -1,4 +1,4 @@
-"""Check the SDK-owned Windows desktop fixture and its acceptance receipt."""
+"""Check the Windows Rust driver with an isolated x64 command fixture."""
 
 import hashlib
 import json
@@ -9,91 +9,126 @@ from unittest.mock import call, patch
 
 from distribution import verify_windows as driver
 
-FIXTURE = "crates/ffi/tests/c/abi.c"
-BUILD_TARGET = "window-acceptance-target.exe"
+TARGET = "window-acceptance-target.exe"
 CONTROLLER = "window-acceptance-controller.exe"
-DESKTOP_RECEIPT = b'{"checks":["geometry","z-order","DPI","lifecycle"]}'
+DESKTOP_RECEIPT = b'{"status":"passed","steps":["geometry","z-order","DPI","lifecycle"]}'
 
 
 class WindowsAcceptanceTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
-        (self.root / "sdk-tooling.toml").write_text(
-            f'[checks.bindings]\nabi_fixture = "{FIXTURE}"\n',
-            encoding="utf-8",
-        )
+        self.runner = self.root / "runner"
+        self.runner.mkdir()
 
-    def test_cli_selects_sdk_fixture_and_common_acceptance_mode(self):
-        for argv in ([], ["--desktop"], ["--build-only"]):
-            with (
-                self.subTest(argv=argv),
-                patch.object(driver.sys, "platform", "win32"),
-                patch.object(driver, "accept_x64", return_value="arm64") as accept,
-                patch.object(driver, "run_desktop", return_value={"sha256": "digest"}) as desktop,
-            ):
-                driver.main(self.root, argv)
-                args, options = accept.call_args
-                self.assertEqual(args, (self.root,))
-                self.assertEqual(options["receipt_name"], "window-management-windows.json")
-                self.assertEqual(options["build_only"], argv == ["--build-only"])
-                self.assertFalse(options["require_fingerprint"])
-                if options["build_only"]:
-                    self.assertIsNone(options["c_fixture"])
-                    desktop.assert_not_called()
-                    continue
-                self.assertEqual(options["c_fixture"], FIXTURE)
-                run = object()
-                extra = options["sdk_fixture"](self.root, run)
-                if argv == ["--desktop"]:
-                    desktop.assert_called_once_with(self.root, run)
-                    self.assertEqual(extra, {"desktopFixture": {"sha256": "digest"}})
+    def test_rust_acceptance_verifies_examples_and_publishes_the_owned_result(self):
+        for desktop in (False, True):
+            with self.subTest(desktop=desktop):
+                source = ("a" * 40, None)
+                support = {"fixture": "recorded input"}
+                commands = []
+
+                def run(command, *, cwd, env, check):
+                    self.assertEqual(cwd, self.root)
+                    self.assertEqual(env["RUSTUP_AUTO_INSTALL"], "0")
+                    self.assertNotIn("CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUNNER", env)
+                    self.assertTrue(check)
+                    commands.append(command)
+                    if command[:2] == ("cargo", "build"):
+                        build = command[command.index("--target-dir") + 1]
+                        examples = build / driver.TARGET / "debug/examples"
+                        examples.mkdir(parents=True)
+                        (examples / TARGET).write_text("target")
+                        (examples / CONTROLLER).write_text("controller")
+                    elif command[0] != "cargo":
+                        controller, target, evidence = command
+                        self.assertEqual(
+                            require_x64.call_args_list,
+                            [call(target, "x64"), call(controller, "x64")],
+                        )
+                        evidence.mkdir()
+                        (evidence / "result.json").write_bytes(DESKTOP_RECEIPT)
+
+                with (
+                    patch.object(driver, "acceptance_source", return_value=source) as identity,
+                    patch.object(driver, "support_inputs", return_value=support) as inputs,
+                    patch.object(driver.windows, "host_architecture", return_value="arm64"),
+                    patch.object(driver.platform, "platform", return_value="Windows-11"),
+                    patch.object(
+                        driver.windows,
+                        "native_msvc_environment",
+                        return_value=(
+                            {"CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUNNER": "custom"},
+                            None,
+                        ),
+                    ),
+                    patch.object(driver.windows, "require_pe_machine") as require_x64,
+                    patch.object(driver.subprocess, "run", side_effect=run),
+                ):
+                    receipt_path = driver.accept(
+                        self.root, {"RUNNER_TEMP": str(self.runner)}, desktop=desktop
+                    )
+
+                self.assertEqual(identity.call_count, 2)
+                self.assertTrue(identity.call_args.kwargs["match_actions"])
+                self.assertEqual(inputs.call_count, 2)
+                self.assertEqual(receipt_path.parent.parent, self.runner / "sdk-acceptance")
+                self.assertEqual(receipt_path.name, "window-management-windows.json")
+                self.assertEqual(
+                    [command[:2] for command in commands[:4]],
+                    [("cargo", step) for step in ("fetch", "clippy", "test", "build")],
+                )
+                for command in commands[:4]:
+                    self.assertEqual(command[command.index("--target") + 1], driver.TARGET)
+                    self.assertIn("--locked", command)
+                for command in commands[1:4]:
+                    self.assertIn("--offline", command)
+                self.assertEqual(len(commands), 5 if desktop else 4)
+                self.assertEqual(require_x64.call_count, 2)
+                self.assertFalse(require_x64.call_args.args[0].exists())
+
+                receipt = json.loads(receipt_path.read_bytes())
+                self.assertEqual(receipt["source"], source[0])
+                self.assertEqual(receipt["supportInputs"], support)
+                self.assertEqual(
+                    receipt["desktopExecutables"],
+                    {
+                        TARGET: hashlib.sha256(b"target").hexdigest(),
+                        CONTROLLER: hashlib.sha256(b"controller").hexdigest(),
+                    },
+                )
+                if desktop:
+                    self.assertEqual(
+                        receipt["desktopFixture"],
+                        {
+                            "sha256": hashlib.sha256(DESKTOP_RECEIPT).hexdigest(),
+                            "result": json.loads(DESKTOP_RECEIPT),
+                        },
+                    )
                 else:
-                    desktop.assert_not_called()
-                    self.assertEqual(extra, {"desktopFixture": None})
+                    self.assertIsNone(receipt["desktopFixture"])
 
-    def test_desktop_checks_both_x64_examples_before_running_the_controller(self):
-        commands = []
+    def test_desktop_rejects_a_missing_or_unsuccessful_result(self):
+        for data in (None, b'{"status":"failed"}'):
+            with self.subTest(data=data), tempfile.TemporaryDirectory(dir=self.root) as temporary:
+                evidence = Path(temporary) / "desktop"
 
-        def run(*command):
-            commands.append(command)
-            if command[0] == "cargo":
-                target_dir = command[command.index("--target-dir") + 1]
-                examples = target_dir / driver.TARGET / "debug/examples"
-                examples.mkdir(parents=True)
-                (examples / BUILD_TARGET).touch()
-                (examples / CONTROLLER).touch()
-                return
-            controller, target, _ = command
-            self.assertEqual(
-                require_x64.call_args_list, [call(target, "x64"), call(controller, "x64")]
-            )
-            (command[2] / "result.json").write_bytes(DESKTOP_RECEIPT)
+                def run(*_):
+                    if data is not None:
+                        evidence.mkdir()
+                        (evidence / "result.json").write_bytes(data)
 
-        with patch.object(driver.windows, "require_pe_machine") as require_x64:
-            receipt = driver.run_desktop(self.root, run)
+                with self.assertRaises(ValueError):
+                    driver.run_desktop(self.root / CONTROLLER, self.root / TARGET, evidence, run)
 
-        build, desktop = commands
-        self.assertEqual(
-            build[:5], ("cargo", "build", "-p", "window-management-windows", "--examples")
-        )
-        self.assertIn("--locked", build)
-        self.assertIn("--offline", build)
-        self.assertEqual(build[build.index("--target") + 1], driver.TARGET)
-        controller, target, evidence = desktop
-        self.assertEqual(controller.name, CONTROLLER)
-        self.assertEqual(target.name, BUILD_TARGET)
-        self.assertEqual(evidence.parent, self.root)
-        self.assertEqual(
-            receipt,
-            {
-                "sha256": hashlib.sha256(DESKTOP_RECEIPT).hexdigest(),
-                "result": json.loads(DESKTOP_RECEIPT),
-            },
-        )
-
-    def test_missing_desktop_evidence_fails_acceptance(self):
+    def test_cli_uses_only_the_rust_acceptance_modes(self):
         with (
-            patch.object(driver.windows, "require_pe_machine"),
-            self.assertRaisesRegex(ValueError, "did not produce its receipt"),
+            patch.object(driver.sys, "platform", "win32"),
+            patch.object(driver, "accept") as accept,
         ):
-            driver.run_desktop(self.root, lambda *_: None)
+            for argv in ([], ["--desktop"]):
+                with self.subTest(argv=argv):
+                    driver.main(self.root, argv)
+                    self.assertEqual(accept.call_args.args[0], self.root)
+                    self.assertEqual(accept.call_args.kwargs["desktop"], bool(argv))
+            with self.assertRaises(SystemExit):
+                driver.main(self.root, ["--build-only"])

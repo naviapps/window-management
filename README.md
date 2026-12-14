@@ -97,7 +97,9 @@ declared minimum.
 
 Check `WINDOW_MANAGEMENT_ABI_VERSION` and use headers and native libraries
 from the same SDK build.
-ABI 14 uses `window_management_placement_resolve` for placement and
+ABI 15 provides the macOS C interface. Use the Rust
+`window-management-windows` crate for native Windows queries and control.
+`window_management_placement_resolve` handles placement and
 `window_management_movement_plan` for adjacent-display movement.
 `window_management_placement_request_normalize` returns a normalized request
 for storage or reuse. For a supplied area, pass it as a single main display to
@@ -134,21 +136,15 @@ The separate JSON result contains the canonical filter or a diagnostic.
 Destroy the JSON result after copying its bytes. The compiled filter remains
 available for queries until its own destruction.
 
-Use `window_management_windows_search` for visible-window lists,
-point matches and first hits. The result indicates when application
-conditions still need a host resolver. Use `window_management_value_project`
-to read typed request fields and pass them to
-`window_management_windows_request_value`. Use `window_management_value_json`
-when the caller needs canonical JSON.
+Use `window_management_value_project` to read typed request fields and
+`window_management_value_json` for canonical JSON.
 
 A macOS C client installs `CWindowManagement.framework` from the universal
 macOS 26 slice of `Artifacts/CWindowManagement.xcframework`, preserving its
 headers, resources, symlinks and notices. Include
 `<CWindowManagement/window_management.h>` and link `-framework CWindowManagement`,
 with `-F` and a runtime search path pointing to the installed framework's parent.
-This client can build with only the bundled headers and framework. For Windows x64, see
-[the native build instructions](#owned-platform-acceptance) for the DLL, import library
-and matching C header.
+This client can build with only the bundled headers and framework.
 
 C query views borrow their owner. Bindings copy foreign strings and arrays before
 release. Buffers must remain readable/writable for declared sizes; null/count/alignment
@@ -211,8 +207,8 @@ A captured window that disappeared or changed owners returns `TargetChanged`. Th
 checks are best effort because Windows can recycle handles. Rust `set_frame` returns
 the actual, possibly constrained frame. State commands accept `WindowState::Normal`,
 `Minimized` or `Maximized`.
-Raw operation codes stay at the C boundary. Discovery does not activate windows. State
-commands retain native placement behavior. Maximizing uses the activating `SW_SHOWMAXIMIZED`
+Discovery does not activate windows. State commands retain native placement behavior.
+Maximizing uses the activating `SW_SHOWMAXIMIZED`
 state documented by [Microsoft](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-showwindow).
 Immediate state readback does not wait for application UI work to finish.
 
@@ -335,7 +331,7 @@ Both clients test synthetic placement and missing-display fallback.
 For shallow checkouts, pass a complete repository/bundle with
 `mise run sdk-tooling -- rust-c-consumers --git-source <path>`; retain results
 with an unused `--evidence` path outside the checkout. This does not test remote
-credentials, Windows DLLs or a framework rebuild.
+credentials or a framework rebuild.
 
 `Artifacts/CWindowManagement.xcframework` and `Artifacts/native-build.json` are local
 build outputs. Run `mise run prepare-native` before using the checkout
@@ -350,8 +346,7 @@ The receipt records the native build policy and its inputs.
 SDK Tooling reads original license files from the Cargo archives verified against
 `Cargo.lock` and verifies the Rust library copyright HTML from the pinned
 compiler. It combines those files and the retained notices in
-`Resources/ThirdPartyNotices.txt`. Windows distributions include the original
-files and their generated inventory under `ThirdParty/`.
+`Resources/ThirdPartyNotices.txt`.
 The selected objc2 release archives omit their license text. The retained
 `LICENSE.md` is identical across the crate commits recorded in the
 [upstream notice index](ThirdParty/registry-upstream-notices.json).
@@ -372,7 +367,7 @@ commit/fingerprint variables retained, run
 whether WindowServer lists the transparent window and changes no permissions/settings.
 
 On an owned Windows 11 worker, use native Python, Rust and MSVC with the
-`x86_64-pc-windows-msvc` Rust target and libraries. Install uv and cbindgen
+`x86_64-pc-windows-msvc` Rust target and libraries. Install uv
 from `mise.toml`. For ARM64, follow the
 [Windows on Arm setup](https://github.com/naviapps/sdk-tooling#windows-on-arm).
 
@@ -380,16 +375,14 @@ Run the Windows gate through the SDK driver. Set `VM_RUNNER_ARTIFACTS_DIR` to a
 fresh absolute path outside the checkout when retaining results.
 
 ```powershell
-mise run sdk-tooling -- python distribution/verify_windows.py
+mise run sdk-tooling -- python -m distribution.verify_windows
 ```
 
-The Windows x64 gate checks PE architecture, exports and CRT linkage, runs Rust
-tests, and executes the C fixture against the receipt-matched DLL. Use the generated
-`crates/ffi/include/window_management.h` with that DLL and import library.
-Add `--desktop` on an owned graphical worker to exercise window geometry, state,
-hit testing and close requests in a separate Win32 process. The hosted distribution
-gate runs this fixture on Windows x64. Use `--build-only` to prepare the x64 DLL
-and receipt.
+The Windows x64 gate runs Rust tests and verifies the architecture of both
+fixture executables. Add `--desktop` on an owned graphical worker to exercise
+window geometry, state, hit testing and close requests in a separate Win32
+process. The hosted distribution gate runs this fixture and retains the Rust
+acceptance receipt with executable hashes and the desktop report.
 
 The [selection benchmark](crates/core/examples/selection_benchmark.rs) runs with
 `mise exec -- cargo run -p window-management --example selection_benchmark --release --locked --offline`.

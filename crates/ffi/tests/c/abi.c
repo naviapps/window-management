@@ -41,28 +41,6 @@ static void check_canonical_filter(void) {
     window_management_window_filter_destroy(filter);
 }
 
-static void check_windows_requests(void) {
-    const char *requests[] = {"{\"placement\":{\"kind\":\"fill\"},\"area\":\"full\"}",
-                              "{\"direction\":\"previous\",\"preservesRelativePosition\":false}"};
-    const WindowManagementWindowIdentity identity = {0};
-#ifdef _WIN32
-    const uint32_t expected = 2;  // No HWND may be accessed.
-#else
-    const uint32_t expected = 1;
-#endif
-    for (uint32_t kind = 0; kind < 2; ++kind) {
-        const uint8_t *data = (const uint8_t *)requests[kind];
-        const size_t length = strlen(requests[kind]);
-        WindowManagementDecodedValue value = {0};
-        assert(!window_management_value_project(kind + 2, data, length, &value));
-        WindowManagementQuery *typed = window_management_windows_request_value(identity, kind, value, 1);
-        WindowManagementQueryView view = window_management_windows_query_view(typed);
-        assert(view.code == expected && view.native_error == 0 && view.count == 0);
-        assert(view.application_filter_pending == 0);
-        window_management_windows_query_destroy(typed);
-    }
-}
-
 static void check_captured_window_placement(void) {
     const WindowManagementMacOSCapturedWindow miss =
         window_management_macos_capture_window(NAN, 0, 0, 0.016f, NULL, NULL, NULL);
@@ -132,7 +110,6 @@ static void check_value_projection(void) {
 
 int main(void) {
     check_canonical_filter();
-    check_windows_requests();
     check_captured_window_placement();
     check_focused_window_requests();
     check_value_projection();
@@ -161,24 +138,7 @@ int main(void) {
     const uint8_t invalid_utf8[] = {0xff};
     assert(window_management_window_filter_includes(filter, UINT64_MAX, 12, invalid_utf8, 1) == 2);
     assert(window_management_window_filter_includes(filter, UINT64_MAX, 12, NULL, 1) == 2);
-    WindowManagementQuery *filtered_hit = window_management_windows_search(2, NAN, 0, filter, 0);
-    WindowManagementQuery *deferred = window_management_windows_search(1, NAN, 0, filter, 1);
-    assert(filtered_hit && deferred);
     window_management_window_filter_destroy(filter);
-    WindowManagementQueryView filtered_view = window_management_windows_query_view(filtered_hit);
-    WindowManagementQueryView deferred_view = window_management_windows_query_view(deferred);
-#ifdef _WIN32
-    assert(filtered_view.code == 0 && filtered_view.count == 0);
-    assert(deferred_view.code == 0 && deferred_view.count == 0 &&
-           deferred_view.application_filter_pending == 1);
-#else
-    assert(filtered_view.code == 1 && filtered_view.count == 0);
-    assert(deferred_view.code == 1 && deferred_view.count == 0 &&
-           deferred_view.application_filter_pending == 0);
-#endif
-    assert(filtered_view.application_filter_pending == 0);
-    window_management_windows_query_destroy(filtered_hit);
-    window_management_windows_query_destroy(deferred);
     filter = window_management_window_filter_compile((const uint8_t *)"{}", 2, &filter_json_owner);
     assert(window_management_window_filter_match_identity(filter, 1, 12) == 1);
     window_management_window_filter_destroy(filter);
@@ -203,8 +163,6 @@ int main(void) {
            sizeof(WindowManagementPlacementRequestResult) == 136 &&
            sizeof(WindowManagementMoveRequest) == 8);
     assert(sizeof(WindowManagementJsonView) == 24);
-    assert(sizeof(WindowManagementWindowIdentity) == 16 &&
-           sizeof(WindowManagementWindowIdentityResult) == 24);
     WindowManagementRect area = {0, 0, 100, 80};
     WindowManagementPlacement grid = {
         .kind = 1, .columns = 2, .rows = 1, .column = 1, .row = 0, .column_span = 1, .row_span = 1};
@@ -323,29 +281,6 @@ int main(void) {
     window_management_json_destroy(owner);
     assert(window_management_json_view(NULL).code == 1);
     window_management_json_destroy(NULL);
-    assert(window_management_windows_query_view(NULL).code == 2);
-    window_management_windows_query_destroy(NULL);
-    WindowManagementQuery *hit =
-        window_management_windows_search(1, NAN, 0, NULL, 0);
-    assert(hit);
-    WindowManagementQueryView hit_view = window_management_windows_query_view(hit);
-#ifdef _WIN32
-    assert(hit_view.code == 0 && hit_view.count == 0);
-#else
-    assert(hit_view.code == 1 && hit_view.count == 0);
-#endif
-    WindowManagementWindowView missing = window_management_windows_query_window(hit, 0);
-    assert(missing.identity.handle == 0 && missing.identity.process == 0 && missing.identity.thread == 0);
-    assert(missing.title == NULL && missing.title_length == 0 && missing.minimized == 0 && missing.maximized == 0);
-    window_management_windows_query_destroy(hit);
-#ifndef _WIN32
-    WindowManagementWindowIdentityResult identity = window_management_windows_foreground_identity();
-    assert(identity.code == 1 && identity.native_error == 0 && identity.identity.handle == 0 &&
-           identity.identity.process == 0 && identity.identity.thread == 0);
-    WindowManagementQuery *query = window_management_windows_displays();
-    assert(window_management_windows_query_view(query).code == 1);
-    window_management_windows_query_destroy(query);
-#endif
     puts("WindowManagement C ABI passed filters, geometry, and native result views.");
     return 0;
 }

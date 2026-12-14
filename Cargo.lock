@@ -235,7 +235,6 @@ dependencies = [
  "serde_json",
  "window-management",
  "window-management-macos",
- "window-management-windows",
 ]
 
 [[package]]
