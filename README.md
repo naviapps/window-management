@@ -19,8 +19,6 @@ Check out the desired SDK revision and run `mise run prepare-native`
 after installing the [development tools](#setup-and-checks). From your Swift
 package, use a local dependency on that checkout. Select `WindowManagement`
 for values and codecs or `WindowManagementMacOS` for native macOS control.
-Existing revisions that bundle the framework can still be consumed by their
-original Git pins.
 
 A Swift 6.3 client on macOS 26 can use this manifest with the SDK in a sibling directory.
 
@@ -146,9 +144,6 @@ and matching C header.
 C query views borrow their owner. Bindings copy foreign strings and arrays before
 release. Buffers must remain readable/writable for declared sizes; null/count/alignment
 checks cannot establish arbitrary pointer validity.
-
-The [historical .NET guide](https://github.com/naviapps/window-management/blob/8d5b34e033a9bedb87692da1b8fb0b5391f3106d/bindings/dotnet/README.md)
-covers the previous NuGet package.
 
 ## Usage
 
