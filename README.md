@@ -97,10 +97,11 @@ declared minimum.
 
 Check `WINDOW_MANAGEMENT_ABI_VERSION` and use headers and native libraries
 from the same SDK build.
-ABI 15 provides the macOS C interface. Use the Rust
+ABI 16 provides the macOS C interface. Use the Rust
 `window-management-windows` crate for native Windows queries and control.
-`window_management_placement_resolve` handles placement and
-`window_management_movement_plan` for adjacent-display movement.
+`window_management_placement_resolve` handles display selection and placement.
+Use `window_management_movement_plan` for adjacent-display movement.
+The Rust geometry API provides standalone display queries.
 `window_management_placement_request_normalize` returns a normalized request
 for storage or reuse. For a supplied area, pass it as a single main display to
 the placement resolver. Placement requests normalize nonfinite insets to zero.

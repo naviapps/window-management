@@ -82,7 +82,7 @@ const DISPLAY: &str = r#"{"kind":"point","x":-0.0,"y":5e-324}"#;
 
 #[test]
 fn copied_json_round_trips_after_the_input_and_owner_are_released() {
-    assert_eq!(ffi::window_management_abi_version(), 15);
+    assert_eq!(ffi::window_management_abi_version(), 16);
     let retained = OwnedJson::parse(1, DISPLAY.as_bytes());
     for (kind, input, canonical) in [
         (
@@ -219,69 +219,4 @@ fn malformed_filter_returns_only_an_owned_utf8_diagnostic() {
         assert_eq!(status, 1);
         assert!(std::str::from_utf8(bytes).unwrap().contains(expected));
     }
-}
-
-#[test]
-fn point_lookup_uses_ordered_indices_and_direct_selection_uses_caller_slots() {
-    use window_management::{Display, Rect};
-
-    let display = |x| Display {
-        frame: Rect {
-            x,
-            y: 0.0,
-            width: 100.0,
-            height: 80.0,
-        },
-        visible_frame: Rect::default(),
-        identifier: 0,
-        has_identifier: 0,
-        is_main: 0,
-    };
-    let displays = [display(100.0), display(0.0)];
-    for (x, y, ordered_index, caller_slot) in [
-        (-0.0, 0.0, 0, 1),
-        (50.0, 10.0, 0, 1),
-        (100.0, 10.0, 1, 0),
-        (150.0, 10.0, 1, 0),
-        (200.0, 10.0, -1, -1),
-        (50.0, 80.0, -1, -1),
-        (50.0, -f64::MIN_POSITIVE, -1, -1),
-        (f64::NAN, 10.0, -1, -1),
-        (50.0, f64::INFINITY, -1, -1),
-        (f64::NEG_INFINITY, 10.0, -1, -1),
-    ] {
-        assert_eq!(
-            unsafe {
-                ffi::window_management_display_index_containing_point(
-                    displays.as_ptr(),
-                    displays.len(),
-                    x,
-                    y,
-                )
-            },
-            ordered_index,
-            "point lookup at ({x}, {y})"
-        );
-        assert_eq!(
-            unsafe {
-                ffi::window_management_display_select(
-                    displays.as_ptr(),
-                    displays.len(),
-                    2,
-                    Rect::default(),
-                    x,
-                    y,
-                    0,
-                    0,
-                    0,
-                )
-            },
-            caller_slot,
-            "direct point selection at ({x}, {y})"
-        );
-    }
-    assert_eq!(
-        unsafe { ffi::window_management_display_index_containing_point(ptr::null(), 0, 0.0, 0.0) },
-        -1
-    );
 }

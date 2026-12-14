@@ -221,7 +221,6 @@ int main(void) {
         {.frame = {-400, -100, 200, 300}, .visible_frame = {-400, -100, 200, 300}},
     };
     WindowManagementRect spanning = {-250, -50, 450, 100};
-    assert(window_management_display_select(gap_displays, 2, 1, spanning, 0, 0, 0, 0, 0) == 0);
     WindowManagementPlacementRequest fill_current = {.placement = {.kind = 0},
                                                      .display = {.kind = 1}};
     frame = window_management_placement_resolve(fill_current, spanning, gap_displays, 2, 0);
@@ -231,10 +230,14 @@ int main(void) {
     plan = window_management_movement_plan(move, spanning, gap_displays, 2, 0);
     assert(plan.code == 0 && plan.requires_frame_write == 1 && plan.frame.x == -400 &&
            plan.frame.y == 0 && plan.frame.width == 200);
-    assert(window_management_display_index_containing_point(gap_displays, 2, 100, 0) == 1);
-    assert(window_management_display_index_containing_point(gap_displays, 2, -25, 0) == -1);
-    assert(window_management_display_index_containing_point(NULL, 0, 100, 0) == -1);
-    assert(window_management_display_index_containing_point(NULL, 2, 100, 0) == -1);
+    WindowManagementPlacementRequest fill_at_point = fill_current;
+    fill_at_point.display = (WindowManagementDisplayTarget){.kind = 2, .x = 100};
+    frame = window_management_placement_resolve(fill_at_point, spanning, gap_displays, 2, 0);
+    assert(frame.code == 0 && frame.frame.x == 100 && frame.frame.y == -80);
+    fill_at_point.display.x = -25;
+    assert(window_management_placement_resolve(fill_at_point, spanning, gap_displays, 2, 0).code == 2);
+    assert(window_management_placement_resolve(fill_at_point, spanning, NULL, 0, 0).code == 2);
+    assert(window_management_placement_resolve(fill_at_point, spanning, NULL, 2, 0).code == 1);
     WindowManagementPlacementRequest missing_display = fill_current;
     missing_display.display = (WindowManagementDisplayTarget){.kind = 3, .identifier = 99};
     assert(window_management_placement_resolve(missing_display, spanning, gap_displays, 2, 0).code == 2);
@@ -242,10 +245,14 @@ int main(void) {
     assert(frame.code == 0 && frame.frame.x == -400 && frame.frame.y == -100 &&
            frame.frame.width == 200 && frame.frame.height == 300);
     const WindowManagementDisplay coincident[] = {
-        {.frame = {0, 0, 100, 100}, .identifier = 1, .has_identifier = 1},
-        {.frame = {-0.0, -0.0, 100, 100}, .identifier = 9, .has_identifier = 1},
+        {.frame = {-0.0, -0.0, 100, 100}, .visible_frame = {9, 0, 91, 100},
+         .identifier = 9, .has_identifier = 1},
+        {.frame = {0, 0, 100, 100}, .visible_frame = {1, 0, 99, 100},
+         .identifier = 1, .has_identifier = 1},
     };
-    assert(window_management_display_select(coincident, 2, 2, area, 10, 10, 0, 0, 0) == 0);
+    fill_at_point.display = (WindowManagementDisplayTarget){.kind = 2, .x = 10, .y = 10};
+    frame = window_management_placement_resolve(fill_at_point, area, coincident, 2, 0);
+    assert(frame.code == 0 && frame.frame.x == 1);
     const double smallest = DBL_TRUE_MIN;
     const WindowManagementRect tiny_area = {0, 0, 3 * smallest, 7 * smallest};
     const WindowManagementDisplay tiny_display = {
@@ -263,7 +270,6 @@ int main(void) {
         {.frame = {200, 0, 100, 100}, .visible_frame = {200, 0, 100, 100}},
     };
     WindowManagementRect tiny = {1, 1, DBL_TRUE_MIN, DBL_TRUE_MIN};
-    assert(window_management_display_select(precision_displays, 2, 1, tiny, 0, 0, 0, 0, 0) == 0);
     frame = window_management_placement_resolve(fill_current, tiny, precision_displays, 2, 0);
     assert(frame.code == 0 && frame.frame.x == 0 && frame.frame.width == 100);
     plan = window_management_movement_plan(move, tiny, precision_displays, 2, 0);
