@@ -63,7 +63,7 @@ impl SnapshotFilter {
             SnapshotIdentityMatch::Excluded => false,
             SnapshotIdentityMatch::Included => true,
             SnapshotIdentityMatch::RequiresApplicationIdentifier => {
-                defer_application || self.included_owner_application_identifiers.is_empty()
+                defer_application || self.matches_application_identifier(None)
             }
         }
     }
@@ -75,12 +75,19 @@ impl SnapshotFilter {
         match self.match_identity(window, process) {
             SnapshotIdentityMatch::Excluded => false,
             SnapshotIdentityMatch::Included => true,
-            SnapshotIdentityMatch::RequiresApplicationIdentifier => matches_filter(
-                application,
-                &self.included_owner_application_identifiers,
-                &self.excluded_owner_application_identifiers,
-            ),
+            SnapshotIdentityMatch::RequiresApplicationIdentifier => {
+                self.matches_application_identifier(application)
+            }
         }
+    }
+
+    /// Apply the remaining application conditions after admitting a numeric identity.
+    pub fn matches_application_identifier(&self, application: Option<&str>) -> bool {
+        matches_filter(
+            application,
+            &self.included_owner_application_identifiers,
+            &self.excluded_owner_application_identifiers,
+        )
     }
 }
 

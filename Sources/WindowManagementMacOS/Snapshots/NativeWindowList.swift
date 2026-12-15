@@ -117,7 +117,7 @@ struct NativeWindowList: Sendable {
       WindowSnapshot(
         ownerProcessIdentifier: ownerProcessIdentifier, windowIdentifier: windowIdentifier,
         ownerName: ownerName, ownerBundleIdentifier: ownerBundleIdentifier, title: title,
-        frame: CGRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height))
+        normalizedFrame: CGRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height))
     }
   }
 }

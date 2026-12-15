@@ -187,7 +187,7 @@ impl<'a> Query<'a> {
         if match_identity == SnapshotIdentityMatch::RequiresApplicationIdentifier
             && !self
                 .filter
-                .includes(id.into(), pid.into(), bundle_id.as_deref())
+                .matches_application_identifier(bundle_id.as_deref())
         {
             return None;
         }

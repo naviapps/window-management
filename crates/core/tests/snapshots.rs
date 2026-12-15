@@ -32,9 +32,7 @@ fn native_admission_matches_post_query_filtering_with_or_without_an_application_
                 assert_eq!(candidate, numeric.includes(window, process, None));
                 for application in [None, Some(""), Some("owned"), Some("other")] {
                     assert_eq!(
-                        candidate
-                            && (!filter.has_application_conditions()
-                                || filter.includes(window, process, application)),
+                        candidate && filter.matches_application_identifier(application),
                         filter.includes(window, process, application),
                     );
                 }
