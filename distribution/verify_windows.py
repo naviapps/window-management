@@ -8,33 +8,10 @@ import os
 import sys
 from pathlib import Path
 
-from sdk_tooling import artifacts, windows
 from sdk_tooling.distribution import ordinary_file
 from sdk_tooling.windows_delivery import TARGET
-from sdk_tooling.windows_rust_acceptance import RustAcceptance
+from sdk_tooling.windows_rust_acceptance import FixtureInventory, RustAcceptance, fixture_executable
 from sdk_tooling.workspaces import temporary_workspace
-
-
-def build_examples(build, run):
-    run(
-        "cargo",
-        "build",
-        "-p",
-        "window-management-windows",
-        "--examples",
-        "--target",
-        TARGET,
-        "--target-dir",
-        build,
-        "--locked",
-        "--offline",
-    )
-    examples = build / TARGET / "debug/examples"
-    target = examples / "window-acceptance-target.exe"
-    controller = examples / "window-acceptance-controller.exe"
-    windows.require_pe_machine(target, "x64")
-    windows.require_pe_machine(controller, "x64")
-    return target, controller
 
 
 def run_desktop(controller, target, evidence, run):
@@ -52,21 +29,24 @@ def accept(root, environment, *, desktop=False):
     acceptance.fetch()
     acceptance.check("-p", "window-management", "-p", "window-management-windows")
     with temporary_workspace(None, prefix="window-management-x64-") as build:
-        target, controller = build_examples(build, acceptance.run)
+        build = build.resolve()
+        acceptance.build("-p", "window-management-windows", "--examples", target_dir=build)
+        examples = build / TARGET / "debug/examples"
+        target = fixture_executable(examples, "window-acceptance-target.exe")
+        controller = fixture_executable(examples, "window-acceptance-controller.exe")
         output = acceptance.output("window-management-windows-")
-        inventory = artifacts.hashes((target, controller), target.parent)
+        inventory = FixtureInventory(target.parent, (target, controller))
         desktop_result = (
             run_desktop(controller, target, output / "desktop", acceptance.run) if desktop else None
         )
-        if artifacts.hashes((target, controller), target.parent) != inventory:
-            raise ValueError("Rust window fixture binaries changed during acceptance")
+        inventory.verify_unchanged("Rust window fixture binaries changed during acceptance")
         acceptance.verify_source(
             "Window Management sources or tools changed during Windows acceptance"
         )
         receipt = output / "window-management-windows.json"
         acceptance.write_receipt(
             receipt,
-            {"desktopExecutables": inventory, "desktopFixture": desktop_result},
+            {"desktopExecutables": inventory.hashes, "desktopFixture": desktop_result},
         )
     print(f"Windows x64 Window Management Rust acceptance passed on {acceptance.host}.")
     print(f"Accepted Windows evidence: {receipt}")

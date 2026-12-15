@@ -54,10 +54,10 @@ class WindowsAcceptanceTests(unittest.TestCase):
                 with (
                     patch.object(shared, "acceptance_source", return_value=source) as identity,
                     patch.object(shared, "support_inputs", return_value=support) as inputs,
-                    patch.object(driver.windows, "host_architecture", return_value="arm64"),
+                    patch.object(shared.windows, "host_architecture", return_value="arm64"),
                     patch.object(shared.platform, "platform", return_value="Windows-11"),
                     patch.object(
-                        driver.windows,
+                        shared.windows,
                         "native_msvc_environment",
                         return_value=(
                             {
@@ -69,7 +69,7 @@ class WindowsAcceptanceTests(unittest.TestCase):
                             None,
                         ),
                     ),
-                    patch.object(driver.windows, "require_pe_machine") as require_x64,
+                    patch.object(shared.windows, "require_pe_machine") as require_x64,
                     patch.object(shared.subprocess, "run", side_effect=run),
                 ):
                     receipt_path = driver.accept(
@@ -90,6 +90,10 @@ class WindowsAcceptanceTests(unittest.TestCase):
                     self.assertIn("--locked", command)
                 for command in commands[1:4]:
                     self.assertIn("--offline", command)
+                build = commands[3]
+                self.assertEqual(build[build.index("-p") + 1], "window-management-windows")
+                self.assertIn("--examples", build)
+                self.assertNotIn("--release", build)
                 self.assertEqual(len(commands), 5 if desktop else 4)
                 self.assertEqual(require_x64.call_count, 2)
                 self.assertFalse(require_x64.call_args.args[0].exists())
