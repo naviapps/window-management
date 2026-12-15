@@ -112,13 +112,26 @@ int main(void) {
     check_captured_window_placement();
     check_focused_window_requests();
     check_value_projection();
+    const WindowManagementMacOSWindowListRequest retired_owner_request = {.selection = 4};
+    const WindowManagementMacOSWindowListResult invalid_selection =
+        window_management_macos_copy_window_list(
+            retired_owner_request, NULL, NULL, 0, NULL, NULL, NULL, NULL);
 #ifdef __APPLE__
-    WindowManagementMacOSWindowListRequest retired_owner_request = {.selection = 4};
-    WindowManagementJson *invalid_selection = window_management_macos_window_list(
-        retired_owner_request, NULL, NULL, 0, NULL, NULL, NULL, NULL);
-    assert(invalid_selection && window_management_json_view(invalid_selection).code == 1);
-    window_management_json_destroy(invalid_selection);
+    assert(invalid_selection.status == WindowManagementMacOSWindowListStatus_InvalidArgument);
+    const WindowManagementMacOSWindowListRequest valid_request = {0};
+    const WindowManagementMacOSWindowListResult invalid_levels =
+        window_management_macos_copy_window_list(
+            valid_request, NULL, NULL, 1, NULL, NULL, NULL, NULL);
+    assert(invalid_levels.status == WindowManagementMacOSWindowListStatus_InvalidArgument);
+    assert(invalid_levels.count == 0 && invalid_levels.snapshots == NULL);
+#else
+    assert(invalid_selection.status == WindowManagementMacOSWindowListStatus_SourceUnavailable);
 #endif
+    assert(invalid_selection.count == 0 && invalid_selection.snapshots == NULL);
+    WindowManagementMacOSWindowSnapshotView view = {.window_identifier = 123};
+    assert(window_management_macos_window_snapshot_at(NULL, 0, &view) == 0);
+    assert(view.window_identifier == 123);
+    window_management_macos_window_snapshots_destroy(NULL);
     const char *filter_json = "{\"includedOwnerApplicationIdentifiers\":[\"\"],"
                               "\"includedWindowIdentifiers\":[18446744073709551615]}";
     WindowManagementJson *filter_json_owner = NULL;

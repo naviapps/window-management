@@ -30,9 +30,9 @@ Layer, frame, point and numeric-ID checks precede optional owner metadata lookup
 Application-ID constraints resolve the owner identifier before the Rust predicate;
 accepted snapshots then retain the available owner/name/title metadata. Topmost
 selection stops at the first match, and a known-ID query skips unrelated rows
-before enrichment. The adapter does not cache window or process metadata across
-calls. Laziness reduces decoding and enrichment work; it does not reduce the
-one Core Graphics list call or retain less than the returned native array.
+before enrichment. Swift copies the typed snapshots and their optional UTF-8
+metadata from the Rust result owner. Each query still retains the complete
+Core Graphics array until candidate selection finishes.
 
 The native adapter resolves owner bundle identifiers by default. Pass a
 `WindowOwnerBundleIdentifierProviding` to `WindowSnapshotQuery` to supply your

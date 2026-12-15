@@ -17,6 +17,11 @@ prefix_with_name = true
 
 [export.rename]
 "MacOSWindowListRequest" = "WindowManagementMacOSWindowListRequest"
+"MacOSWindowListStatus" = "WindowManagementMacOSWindowListStatus"
+"MacOSWindowListResult" = "WindowManagementMacOSWindowListResult"
+"MacOSWindowSnapshots" = "WindowManagementMacOSWindowSnapshots"
+"MacOSWindowSnapshotView" = "WindowManagementMacOSWindowSnapshotView"
+"MacOSWindowSnapshotText" = "WindowManagementMacOSWindowSnapshotText"
 "MacOSCapturedWindow" = "WindowManagementMacOSCapturedWindow"
 "MacOSPlacementStatus" = "WindowManagementMacOSPlacementStatus"
 "MacOSFocusedWindowCommandStatus" = "WindowManagementMacOSFocusedWindowCommandStatus"

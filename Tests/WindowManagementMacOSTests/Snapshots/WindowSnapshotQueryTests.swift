@@ -92,6 +92,35 @@ final class WindowSnapshotQueryTests: XCTestCase {
     XCTAssertEqual(snapshot?.windowIdentifier, 456)
   }
 
+  func testSnapshotQueryCopiesExactUTF8AndDistinguishesMissingMetadata() throws {
+    let owner = "窓 Café"
+    let title = "編集\u{0}e\u{301} 👩🏽‍💻"
+    let identifier = "app.編輯.e\u{301}"
+    let provider = NativeWindowListProviderSpy(windowInfo: [
+      makeRawWindowInfo(
+        windowIdentifier: 456, ownerName: owner, title: title) as NSDictionary,
+      makeRawWindowInfo(
+        ownerProcessIdentifier: 789, windowIdentifier: 321, ownerName: "", title: nil)
+        as NSDictionary,
+    ])
+    let identities = RecordingWindowBundleIdentifierProvider { pid in
+      pid == 123 ? identifier : nil
+    }
+    let query = WindowSnapshotQuery(
+      listProvider: provider, ownerBundleIdentifierProvider: identities)
+
+    let snapshots = try query.snapshots()
+    XCTAssertEqual(snapshots.map(\.windowIdentifier), [456, 321])
+    XCTAssertEqual(snapshots.first?.ownerName.map { Array($0.utf8) }, Array(owner.utf8))
+    XCTAssertEqual(snapshots.first?.title.map { Array($0.utf8) }, Array(title.utf8))
+    XCTAssertEqual(
+      snapshots.first?.ownerBundleIdentifier.map { Array($0.utf8) }, Array(identifier.utf8))
+    XCTAssertEqual(snapshots.last?.ownerName, "")
+    XCTAssertNil(snapshots.last?.ownerBundleIdentifier)
+    XCTAssertNil(snapshots.last?.title)
+    XCTAssertEqual(identities.requests, [123, 789])
+  }
+
   func testSnapshotQueryStandardizesFrame() throws {
     let provider = WindowListProviderSpy(entries: [
       makeWindowEntry(

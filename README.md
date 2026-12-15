@@ -97,7 +97,7 @@ declared minimum.
 
 Check `WINDOW_MANAGEMENT_ABI_VERSION` and use headers and native libraries
 from the same SDK build.
-ABI 17 provides the macOS C interface. Use the Rust
+ABI 18 provides the macOS C interface. Use the Rust
 `window-management-windows` crate for native Windows queries and control.
 `window_management_placement_resolve` handles display selection and placement.
 Use `window_management_movement_plan` for adjacent-display movement.
@@ -107,11 +107,12 @@ for storage or reuse. For a supplied area, pass it as a single main display to
 the placement resolver. Placement requests normalize nonfinite insets to zero.
 Use a finite inset at or beyond half the shortest dimension to collapse it.
 Movement returns a frame and indicates whether it requires a write.
-`window_management_macos_window_list` returns an owned JSON array for visible
-windows, point hits, or an exact window. An empty array means no matches. A null
-result means the system list is unavailable. Read `ownerProcessIdentifier` from
-the exact-window snapshot to get its PID. Destroy a result with
-`window_management_json_destroy`.
+`window_management_macos_copy_window_list` selects visible windows, point hits,
+or an exact window. A successful result holds a count and, for a nonempty list,
+an owned snapshot handle. Use `window_management_macos_window_snapshot_at` to
+read the PID, window ID, normalized frame and optional UTF-8 metadata by index.
+Copy any text you need before freeing the handle with
+`window_management_macos_window_snapshots_destroy`.
 
 On the macOS main thread, use `window_management_macos_place_focused_window`
 and `window_management_macos_move_focused_window` for placement and

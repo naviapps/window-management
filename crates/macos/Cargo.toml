@@ -42,5 +42,4 @@ objc2-core-graphics = { version = "=0.3.2", default-features = false, features =
   "CGGeometry",
   "CGWindow",
 ] }
-serde.workspace = true
 window-management = { path = "../core" }

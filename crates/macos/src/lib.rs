@@ -24,7 +24,6 @@ use objc2_core_graphics::{
     kCGWindowAlpha, kCGWindowBounds, kCGWindowLayer, kCGWindowName, kCGWindowNumber,
     kCGWindowOwnerName, kCGWindowOwnerPID,
 };
-use serde::Serialize;
 use window_management::{Rect, SnapshotFilter, SnapshotIdentityMatch};
 
 type WindowDictionary = CFDictionary<CFString, CFType>;
@@ -39,36 +38,14 @@ pub enum Selection {
 }
 
 /// A copied window snapshot. Strings are absent when the system omits the metadata.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug)]
 pub struct WindowSnapshot {
     pub window_identifier: u32,
     pub owner_process_identifier: i32,
     pub owner_name: Option<String>,
     pub owner_bundle_identifier: Option<String>,
     pub title: Option<String>,
-    #[serde(serialize_with = "serialize_frame")]
     pub frame: Rect,
-}
-
-fn serialize_frame<S: serde::Serializer>(
-    frame: &Rect,
-    serializer: S,
-) -> std::result::Result<S::Ok, S::Error> {
-    #[derive(Serialize)]
-    struct Frame {
-        x: f64,
-        y: f64,
-        width: f64,
-        height: f64,
-    }
-    Frame {
-        x: frame.x,
-        y: frame.y,
-        width: frame.width,
-        height: frame.height,
-    }
-    .serialize(serializer)
 }
 
 #[derive(Clone, Copy)]
