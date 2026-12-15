@@ -7,6 +7,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import call, patch
 
+from sdk_tooling import windows_rust_acceptance as shared
+
 from distribution import verify_windows as driver
 
 TARGET = "window-acceptance-target.exe"
@@ -29,6 +31,7 @@ class WindowsAcceptanceTests(unittest.TestCase):
 
                 def run(command, *, cwd, env, check):
                     self.assertEqual(cwd, self.root)
+                    self.assertEqual(env["CARGO_INCREMENTAL"], "1")
                     self.assertEqual(env["RUSTUP_AUTO_INSTALL"], "0")
                     self.assertNotIn("CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUNNER", env)
                     self.assertTrue(check)
@@ -49,20 +52,25 @@ class WindowsAcceptanceTests(unittest.TestCase):
                         (evidence / "result.json").write_bytes(DESKTOP_RECEIPT)
 
                 with (
-                    patch.object(driver, "acceptance_source", return_value=source) as identity,
-                    patch.object(driver, "support_inputs", return_value=support) as inputs,
+                    patch.object(shared, "acceptance_source", return_value=source) as identity,
+                    patch.object(shared, "support_inputs", return_value=support) as inputs,
                     patch.object(driver.windows, "host_architecture", return_value="arm64"),
-                    patch.object(driver.platform, "platform", return_value="Windows-11"),
+                    patch.object(shared.platform, "platform", return_value="Windows-11"),
                     patch.object(
                         driver.windows,
                         "native_msvc_environment",
                         return_value=(
-                            {"CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUNNER": "custom"},
+                            {
+                                "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUNNER": "custom",
+                                "CARGO_INCREMENTAL": "1",
+                                "GITHUB_RUN_ID": "123",
+                                "GITHUB_RUN_ATTEMPT": "2",
+                            },
                             None,
                         ),
                     ),
                     patch.object(driver.windows, "require_pe_machine") as require_x64,
-                    patch.object(driver.subprocess, "run", side_effect=run),
+                    patch.object(shared.subprocess, "run", side_effect=run),
                 ):
                     receipt_path = driver.accept(
                         self.root, {"RUNNER_TEMP": str(self.runner)}, desktop=desktop
@@ -87,8 +95,24 @@ class WindowsAcceptanceTests(unittest.TestCase):
                 self.assertFalse(require_x64.call_args.args[0].exists())
 
                 receipt = json.loads(receipt_path.read_bytes())
-                self.assertEqual(receipt["source"], source[0])
-                self.assertEqual(receipt["supportInputs"], support)
+                self.assertEqual(
+                    {
+                        field: value
+                        for field, value in receipt.items()
+                        if field not in ("desktopExecutables", "desktopFixture")
+                    },
+                    {
+                        "source": source[0],
+                        "workspaceFingerprint": source[1],
+                        "target": driver.TARGET,
+                        "runtime": "win-x64",
+                        "hostArchitecture": "arm64",
+                        "supportInputs": support,
+                        "os": "Windows-11",
+                        "run": "123",
+                        "attempt": "2",
+                    },
+                )
                 self.assertEqual(
                     receipt["desktopExecutables"],
                     {
