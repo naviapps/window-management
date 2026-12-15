@@ -97,7 +97,7 @@ declared minimum.
 
 Check `WINDOW_MANAGEMENT_ABI_VERSION` and use headers and native libraries
 from the same SDK build.
-ABI 16 provides the macOS C interface. Use the Rust
+ABI 17 provides the macOS C interface. Use the Rust
 `window-management-windows` crate for native Windows queries and control.
 `window_management_placement_resolve` handles display selection and placement.
 Use `window_management_movement_plan` for adjacent-display movement.
@@ -134,8 +134,9 @@ frame on the caller's thread. It uses the element's current messaging timeout.
 
 Compile a snapshot filter with `window_management_window_filter_compile`.
 The separate JSON result contains the canonical filter or a diagnostic.
-Destroy the JSON result after copying its bytes. The compiled filter remains
-available for queries until its own destruction.
+Destroy the JSON result after copying its bytes. Use
+`window_management_window_filter_includes` to query the compiled filter until its
+own destruction.
 
 Use `window_management_value_project` to read typed request fields and
 `window_management_value_json` for canonical JSON.
@@ -252,8 +253,8 @@ source and tests. Independent clients live in `fixtures/consumers/`, and
 `fixtures/acceptance/windows/` contains the owned Rust desktop fixture.
 The `[native]` section of [`sdk-tooling.toml`](sdk-tooling.toml)
 selects the framework in `Artifacts/`.
-`ThirdParty/` retains Rust notice provenance, small original notices, and
-separately sourced upstream notices.
+`ThirdParty/` retains separately sourced upstream notices. The pinned SDK Tooling
+package supplies Rust release notices and their provenance.
 Distribution and acceptance drivers are in `distribution/`.
 
 ## Development
@@ -346,7 +347,8 @@ and framework receipt. Test-only Rust edits do not invalidate them.
 The receipt records the native build policy and its inputs.
 SDK Tooling reads original license files from the Cargo archives verified against
 `Cargo.lock` and verifies the Rust library copyright HTML from the pinned
-compiler. It combines those files and the retained notices in
+compiler. It combines those files with its Rust release notices and the retained
+upstream notices in
 `Resources/ThirdPartyNotices.txt`.
 The selected objc2 release archives omit their license text. The retained
 `LICENSE.md` is identical across the crate commits recorded in the

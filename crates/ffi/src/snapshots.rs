@@ -1,5 +1,5 @@
 use super::values::Json;
-use window_management::{SnapshotFilter, SnapshotIdentityMatch};
+use window_management::SnapshotFilter;
 
 /// Immutable selection, safe to query concurrently while its owner remains live.
 pub struct WindowFilter(pub(super) SnapshotFilter);
@@ -35,25 +35,6 @@ pub unsafe extern "C" fn window_management_window_filter_compile(
     filter.map_or(std::ptr::null_mut(), |value| {
         Box::into_raw(Box::new(WindowFilter(value)))
     })
-}
-
-/// # Safety
-/// Filter must remain live during the call. Returns 0 for excluded, 1 for included,
-/// 2 for an invalid handle and 3 when application conditions still need evaluation.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn window_management_window_filter_match_identity(
-    filter: *const WindowFilter,
-    window: u64,
-    process: i64,
-) -> u32 {
-    let Some(filter) = (unsafe { filter.as_ref() }) else {
-        return 2;
-    };
-    match filter.0.match_identity(window, process) {
-        SnapshotIdentityMatch::Excluded => 0,
-        SnapshotIdentityMatch::Included => 1,
-        SnapshotIdentityMatch::RequiresApplicationIdentifier => 3,
-    }
 }
 
 /// # Safety

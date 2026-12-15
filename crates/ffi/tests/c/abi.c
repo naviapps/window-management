@@ -34,10 +34,9 @@ static void check_canonical_filter(void) {
     assert(view.code == 0 && view.data && view.length == sizeof canonical - 1);
     assert(memcmp(view.data, canonical, view.length) == 0);
     window_management_json_destroy(json);
-    assert(window_management_window_filter_match_identity(filter, 7, 12) == 0);
-    assert(window_management_window_filter_match_identity(filter, 42, 12) == 3);
-    assert(window_management_window_filter_match_identity(filter, UINT64_MAX, INT64_MIN) == 3);
+    assert(window_management_window_filter_includes(filter, 7, 12, NULL, 0) == 0);
     assert(window_management_window_filter_includes(filter, 42, 12, NULL, 0) == 1);
+    assert(window_management_window_filter_includes(filter, UINT64_MAX, INT64_MIN, NULL, 0) == 1);
     window_management_window_filter_destroy(filter);
 }
 
@@ -129,18 +128,16 @@ int main(void) {
     WindowManagementJsonView filter_view = window_management_json_view(filter_json_owner);
     assert(filter_view.code == 0 && filter_view.data && filter_view.length);
     window_management_json_destroy(filter_json_owner);
-    assert(window_management_window_filter_match_identity(filter, UINT64_MAX, 12) == 3);
-    assert(window_management_window_filter_match_identity(filter, 1, 12) == 0);
-    assert(window_management_window_filter_match_identity(NULL, 1, 12) == 2);
     assert(window_management_window_filter_includes(filter, UINT64_MAX, 12, (const uint8_t *)"",
                                                     0) == 1);
+    assert(window_management_window_filter_includes(filter, 1, 12, (const uint8_t *)"", 0) == 0);
     assert(window_management_window_filter_includes(filter, UINT64_MAX, 12, NULL, 0) == 0);
     const uint8_t invalid_utf8[] = {0xff};
     assert(window_management_window_filter_includes(filter, UINT64_MAX, 12, invalid_utf8, 1) == 2);
     assert(window_management_window_filter_includes(filter, UINT64_MAX, 12, NULL, 1) == 2);
     window_management_window_filter_destroy(filter);
     filter = window_management_window_filter_compile((const uint8_t *)"{}", 2, &filter_json_owner);
-    assert(window_management_window_filter_match_identity(filter, 1, 12) == 1);
+    assert(window_management_window_filter_includes(filter, 1, 12, NULL, 0) == 1);
     window_management_window_filter_destroy(filter);
     assert(window_management_json_view(filter_json_owner).code == 0);
     window_management_json_destroy(filter_json_owner);

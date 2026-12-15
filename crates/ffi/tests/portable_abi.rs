@@ -22,10 +22,12 @@ unsafe extern "C" {
         length: usize,
         json_out: *mut *mut c_void,
     ) -> *mut c_void;
-    fn window_management_window_filter_match_identity(
+    fn window_management_window_filter_includes(
         owner: *const c_void,
         window: u64,
         process: i64,
+        application: *const u8,
+        length: usize,
     ) -> u32;
     fn window_management_window_filter_destroy(owner: *mut c_void);
 }
@@ -82,7 +84,7 @@ const DISPLAY: &str = r#"{"kind":"point","x":-0.0,"y":5e-324}"#;
 
 #[test]
 fn copied_json_round_trips_after_the_input_and_owner_are_released() {
-    assert_eq!(ffi::window_management_abi_version(), 16);
+    assert_eq!(ffi::window_management_abi_version(), 17);
     let retained = OwnedJson::parse(1, DISPLAY.as_bytes());
     for (kind, input, canonical) in [
         (
@@ -191,11 +193,17 @@ fn compiled_filter_and_canonical_json_have_independent_owners() {
     assert_eq!(json.result(), (0, copied.as_slice()));
     drop(json);
     assert_eq!(
-        unsafe { window_management_window_filter_match_identity(filter.0, u64::MAX, 12) },
-        3
+        unsafe {
+            window_management_window_filter_includes(filter.0, u64::MAX, 12, b"".as_ptr(), 0)
+        },
+        1
     );
     assert_eq!(
-        unsafe { window_management_window_filter_match_identity(filter.0, 42, 12) },
+        unsafe { window_management_window_filter_includes(filter.0, u64::MAX, 12, ptr::null(), 0) },
+        0
+    );
+    assert_eq!(
+        unsafe { window_management_window_filter_includes(filter.0, 42, 12, b"".as_ptr(), 0) },
         0
     );
 }
