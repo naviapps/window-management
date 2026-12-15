@@ -17,9 +17,5 @@ xcuserdata/
 /Artifacts/
 /crates/ffi/include/window_management.h
 /crates/ffi/module.modulemap
-/bindings/dotnet/**/bin/
-/bindings/dotnet/**/obj/
-/fixtures/acceptance/**/bin/
-/fixtures/acceptance/**/obj/
 
 __pycache__/
