@@ -23,10 +23,19 @@ public struct WindowPlacementRequest: Equatable, Hashable, Sendable {
   }
 
   init(nativeValue value: WindowManagementPlacementRequest) {
-    placement = .init(nativeValue: value.placement)
-    display = .init(nativeValue: value.display)
-    area = value.area == 1 ? .full : .visible
-    inset = value.inset
+    self.init(
+      normalizedPlacement: .init(nativeValue: value.placement),
+      display: .init(nativeValue: value.display), area: value.area == 1 ? .full : .visible,
+      inset: value.inset)
+  }
+
+  init(
+    normalizedPlacement: WindowPlacement, display: DisplayTarget, area: DisplayArea, inset: CGFloat
+  ) {
+    placement = normalizedPlacement
+    self.display = display
+    self.area = area
+    self.inset = inset
   }
 
   package var nativeValue: WindowManagementPlacementRequest {
