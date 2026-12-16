@@ -53,9 +53,9 @@ public struct WindowHitTester: WindowHitTesting, Sendable {
   /// Returns the topmost matching window at the given point.
   public func hitTest(at point: CGPoint) -> WindowHitTestResult {
     do {
-      let hit = try native.snapshots(
+      let hit = try native.firstSnapshot(
         selection: 2, point: point, transform: pointTransform
-      ).first
+      )
       return hit.map(WindowHitTestResult.hit) ?? .miss(.noMatchingWindowAtPoint)
     } catch {
       return .miss(.sourceUnavailable)

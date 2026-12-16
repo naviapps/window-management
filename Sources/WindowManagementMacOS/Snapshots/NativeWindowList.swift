@@ -23,10 +23,28 @@ struct NativeWindowList: Sendable {
     self.owner = owner
   }
 
-  func snapshots(
+  func snapshots(selection: UInt32) throws -> [WindowSnapshot] {
+    try withSnapshots(selection: selection) { result in
+      try (0..<result.count).map { try Self.copySnapshot(result, at: $0) }
+    }
+  }
+
+  func firstSnapshot(
     selection: UInt32, target: CGWindowID = 0, point: CGPoint = .zero,
     transform: (@Sendable (CGPoint) -> CGPoint)? = nil
-  ) throws -> [WindowSnapshot] {
+  ) throws -> WindowSnapshot? {
+    try withSnapshots(selection: selection, target: target, point: point, transform: transform) {
+      result in
+      guard result.count != 0 else { return nil }
+      return try Self.copySnapshot(result, at: 0)
+    }
+  }
+
+  private func withSnapshots<Value>(
+    selection: UInt32, target: CGWindowID = 0, point: CGPoint = .zero,
+    transform: (@Sendable (CGPoint) -> CGPoint)? = nil,
+    _ project: (WindowManagementMacOSWindowListResult) throws -> Value
+  ) throws -> Value {
     let source = provider?.windowList()
     if provider != nil && source == nil { throw WindowSnapshotQueryError.windowListUnavailable }
 
@@ -49,20 +67,24 @@ struct NativeWindowList: Sendable {
     guard result.status == WindowManagementMacOSWindowListStatus_Success else {
       throw WindowSnapshotQueryError.windowListUnavailable
     }
-    return try (0..<result.count).map { index in
-      var view = WindowManagementMacOSWindowSnapshotView()
-      guard window_management_macos_window_snapshot_at(result.snapshots, index, &view) == 1 else {
-        throw WindowSnapshotQueryError.windowListUnavailable
-      }
-      let frame = view.frame
-      return WindowSnapshot(
-        ownerProcessIdentifier: view.owner_process_identifier,
-        windowIdentifier: view.window_identifier,
-        ownerName: Self.copyText(view.owner_name),
-        ownerBundleIdentifier: Self.copyText(view.owner_bundle_identifier),
-        title: Self.copyText(view.title),
-        normalizedFrame: CGRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height))
+    return try project(result)
+  }
+
+  private static func copySnapshot(_ result: WindowManagementMacOSWindowListResult, at index: Int)
+    throws -> WindowSnapshot
+  {
+    var view = WindowManagementMacOSWindowSnapshotView()
+    guard window_management_macos_window_snapshot_at(result.snapshots, index, &view) == 1 else {
+      throw WindowSnapshotQueryError.windowListUnavailable
     }
+    let frame = view.frame
+    return WindowSnapshot(
+      ownerProcessIdentifier: view.owner_process_identifier,
+      windowIdentifier: view.window_identifier,
+      ownerName: Self.copyText(view.owner_name),
+      ownerBundleIdentifier: Self.copyText(view.owner_bundle_identifier),
+      title: Self.copyText(view.title),
+      normalizedFrame: CGRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height))
   }
 
   private static func copyText(_ text: WindowManagementMacOSWindowSnapshotText) -> String? {

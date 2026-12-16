@@ -39,6 +39,6 @@ public struct WindowSnapshotQuery: WindowSnapshotProviding, WindowSnapshotResolv
 
   /// Reads a snapshot for a known Core Graphics window identifier.
   public func snapshot(for windowIdentifier: CGWindowID) throws -> WindowSnapshot? {
-    try native.snapshots(selection: 3, target: windowIdentifier).first
+    try native.firstSnapshot(selection: 3, target: windowIdentifier)
   }
 }
