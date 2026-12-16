@@ -24,7 +24,7 @@ use objc2_core_graphics::{
     kCGWindowAlpha, kCGWindowBounds, kCGWindowLayer, kCGWindowName, kCGWindowNumber,
     kCGWindowOwnerName, kCGWindowOwnerPID,
 };
-use window_management::{Rect, SnapshotFilter, SnapshotIdentityMatch};
+use window_management::{Rect, SnapshotFilter};
 
 type WindowDictionary = CFDictionary<CFString, CFType>;
 
@@ -156,16 +156,12 @@ impl<'a> Query<'a> {
 
         let pid = process_id(values)?;
         let id = requested.or_else(|| window_id(values))?;
-        let match_identity = self.filter.match_identity(id.into(), pid.into());
-        if match_identity == SnapshotIdentityMatch::Excluded {
+        let filter = self.filter;
+        if !filter.includes_native_candidate(id.into(), pid.into(), true) {
             return None;
         }
         let bundle_id = owner(pid);
-        if match_identity == SnapshotIdentityMatch::RequiresApplicationIdentifier
-            && !self
-                .filter
-                .matches_application_identifier(bundle_id.as_deref())
-        {
+        if !filter.matches_application_identifier(bundle_id.as_deref()) {
             return None;
         }
         Some(WindowSnapshot {
