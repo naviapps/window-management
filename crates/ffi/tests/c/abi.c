@@ -116,18 +116,33 @@ int main(void) {
     const WindowManagementMacOSWindowListResult invalid_selection =
         window_management_macos_copy_window_list(
             retired_owner_request, NULL, NULL, 0, NULL, NULL, NULL, NULL);
+    const WindowManagementMacOSWindowSelection invalid_default = {.selection = 4};
+    const WindowManagementMacOSWindowListResult invalid_default_selection =
+        window_management_macos_copy_default_window_list(
+            invalid_default, NULL, NULL, 0, NULL, NULL, NULL, NULL);
 #ifdef __APPLE__
     assert(invalid_selection.status == WindowManagementMacOSWindowListStatus_InvalidArgument);
+    assert(invalid_default_selection.status == WindowManagementMacOSWindowListStatus_InvalidArgument);
     const WindowManagementMacOSWindowListRequest valid_request = {0};
     const WindowManagementMacOSWindowListResult invalid_levels =
         window_management_macos_copy_window_list(
             valid_request, NULL, NULL, 1, NULL, NULL, NULL, NULL);
     assert(invalid_levels.status == WindowManagementMacOSWindowListStatus_InvalidArgument);
     assert(invalid_levels.count == 0 && invalid_levels.snapshots == NULL);
+    const WindowManagementMacOSWindowSelection exact_window = {
+        .selection = 3, .target_window_identifier = 42,
+    };
+    const WindowManagementMacOSWindowListResult invalid_default_levels =
+        window_management_macos_copy_default_window_list(
+            exact_window, NULL, NULL, 1, NULL, NULL, NULL, NULL);
+    assert(invalid_default_levels.status == WindowManagementMacOSWindowListStatus_InvalidArgument);
+    assert(invalid_default_levels.count == 0 && invalid_default_levels.snapshots == NULL);
 #else
     assert(invalid_selection.status == WindowManagementMacOSWindowListStatus_SourceUnavailable);
+    assert(invalid_default_selection.status == WindowManagementMacOSWindowListStatus_SourceUnavailable);
 #endif
     assert(invalid_selection.count == 0 && invalid_selection.snapshots == NULL);
+    assert(invalid_default_selection.count == 0 && invalid_default_selection.snapshots == NULL);
     WindowManagementMacOSWindowSnapshotView view = {.window_identifier = 123};
     assert(window_management_macos_window_snapshot_at(NULL, 0, &view) == 0);
     assert(view.window_identifier == 123);

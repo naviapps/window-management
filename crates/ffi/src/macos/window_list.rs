@@ -76,6 +76,15 @@ pub struct MacOSWindowListRequest {
     pub y: f64,
 }
 
+#[repr(C)]
+pub struct MacOSWindowSelection {
+    /// 0 all matches, 1 first match, 2 hit test, 3 exact window.
+    pub selection: u32,
+    pub target_window_identifier: u32,
+    pub x: f64,
+    pub y: f64,
+}
+
 /// Query windows in the same front-to-back order as the native source.
 /// Success with count zero means no matches. A nonnull snapshot owner must be
 /// destroyed with window_management_macos_window_snapshots_destroy.
@@ -98,9 +107,71 @@ pub unsafe extern "C" fn window_management_macos_copy_window_list(
     owner: Option<unsafe extern "C" fn(*const c_void, i32) -> *const c_void>,
     point: Option<unsafe extern "C" fn(*const c_void, *mut f64, *mut f64)>,
 ) -> MacOSWindowListResult {
+    let selection = MacOSWindowSelection {
+        selection: request.selection,
+        target_window_identifier: request.target_window_identifier,
+        x: request.x,
+        y: request.y,
+    };
+    unsafe {
+        copy_window_list(
+            (
+                selection,
+                Some((request.options, request.relative_window_identifier)),
+            ),
+            filter,
+            (levels, level_count),
+            source,
+            context,
+            owner,
+            point,
+        )
+    }
+}
+
+/// Query the default native list for this selection. An optional source supplies
+/// an existing list instead. The result has the same ownership as the explicit query.
+///
+/// # Safety
+/// The filter, levels, source, context and callbacks follow the same requirements
+/// as in window_management_macos_copy_window_list.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn window_management_macos_copy_default_window_list(
+    selection: MacOSWindowSelection,
+    filter: *const WindowFilter,
+    levels: *const i32,
+    level_count: usize,
+    source: *const c_void,
+    context: *const c_void,
+    owner: Option<unsafe extern "C" fn(*const c_void, i32) -> *const c_void>,
+    point: Option<unsafe extern "C" fn(*const c_void, *mut f64, *mut f64)>,
+) -> MacOSWindowListResult {
+    unsafe {
+        copy_window_list(
+            (selection, None),
+            filter,
+            (levels, level_count),
+            source,
+            context,
+            owner,
+            point,
+        )
+    }
+}
+
+unsafe fn copy_window_list(
+    (selection, options): (MacOSWindowSelection, Option<(u32, u32)>),
+    filter: *const WindowFilter,
+    (levels, level_count): (*const i32, usize),
+    source: *const c_void,
+    context: *const c_void,
+    owner: Option<unsafe extern "C" fn(*const c_void, i32) -> *const c_void>,
+    point: Option<unsafe extern "C" fn(*const c_void, *mut f64, *mut f64)>,
+) -> MacOSWindowListResult {
     #[cfg(not(target_os = "macos"))]
     let _ = (
-        request,
+        selection,
+        options,
         filter,
         levels,
         level_count,
@@ -115,14 +186,14 @@ pub unsafe extern "C" fn window_management_macos_copy_window_list(
         use window_management::SnapshotFilter;
         use window_management_macos::{Query, Selection, bundle_identifier};
 
-        let selection = match request.selection {
+        let selection = match selection.selection {
             0 => Selection::All,
             1 => Selection::First,
             2 => Selection::AtPoint {
-                x: request.x,
-                y: request.y,
+                x: selection.x,
+                y: selection.y,
             },
-            3 => Selection::Window(request.target_window_identifier),
+            3 => Selection::Window(selection.target_window_identifier),
             _ => return MacOSWindowListResult::empty(MacOSWindowListStatus::InvalidArgument),
         };
         let Some(levels) = (unsafe { super::super::borrowed_slice(levels, level_count) }) else {
@@ -155,14 +226,13 @@ pub unsafe extern "C" fn window_management_macos_copy_window_list(
             }
             (x, y)
         };
-        let result = match unsafe { source.cast::<objc2_core_foundation::CFArray>().as_ref() } {
-            Some(array) => Some(unsafe { query.project(array, owner, transform) }),
-            None => query.read_with(
-                request.options,
-                request.relative_window_identifier,
-                owner,
-                transform,
-            ),
+        let source = unsafe { source.cast::<objc2_core_foundation::CFArray>().as_ref() };
+        let result = match (source, options) {
+            (Some(array), _) => Some(unsafe { query.project(array, owner, transform) }),
+            (None, Some((options, relative))) => {
+                query.read_with(options, relative, owner, transform)
+            }
+            (None, None) => query.read_default_with(owner, transform),
         };
         if let Some(snapshots) = result {
             if snapshots.is_empty() {

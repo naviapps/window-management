@@ -29,13 +29,13 @@ struct WindowListEntry: Sendable {
 final class WindowListProviderSpy: WindowListProviding {
   private struct State {
     var entries: [WindowListEntry]?
-    var requests: [WindowListRequest] = []
+    var readCount = 0
   }
 
   private let state: OSAllocatedUnfairLock<State>
 
-  var requests: [WindowListRequest] {
-    state.withLock { $0.requests }
+  var readCount: Int {
+    state.withLock { $0.readCount }
   }
 
   init(entries: [WindowListEntry]?) {
@@ -46,26 +46,26 @@ final class WindowListProviderSpy: WindowListProviding {
     state.withLock { $0.entries = entries }
   }
 
-  func windowList(for request: WindowListRequest) -> CFArray? {
+  func windowList() -> CFArray? {
     let entries = state.withLock {
-      $0.requests.append(request)
+      $0.readCount += 1
       return $0.entries
     }
     return entries.map { $0.map(\.dictionary) as CFArray }
   }
 }
 
-/// Dictionaries are immutable fixture values; request and key observations are locked.
+/// Dictionaries are immutable fixture values; read and key observations are locked.
 final class NativeWindowListProviderSpy: WindowListProviding, @unchecked Sendable {
   private let windowInfo: [NSDictionary]?
-  private let requestsStorage = OSAllocatedUnfairLock(initialState: [WindowListRequest]())
+  private let reads = OSAllocatedUnfairLock(initialState: 0)
 
-  var requests: [WindowListRequest] { requestsStorage.withLock { $0 } }
+  var readCount: Int { reads.withLock { $0 } }
 
   init(windowInfo: [NSDictionary]?) { self.windowInfo = windowInfo }
 
-  func windowList(for request: WindowListRequest) -> CFArray? {
-    requestsStorage.withLock { $0.append(request) }
+  func windowList() -> CFArray? {
+    reads.withLock { $0 += 1 }
     return windowInfo.map { $0 as CFArray }
   }
 }

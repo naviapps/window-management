@@ -4,7 +4,7 @@ import WindowManagement
 
 /// Supplies fixture arrays without duplicating native filtering or metadata projection.
 protocol WindowListProviding: Sendable {
-  func windowList(for request: WindowListRequest) -> CFArray?
+  func windowList() -> CFArray?
 }
 
 struct NativeWindowList: Sendable {
@@ -24,24 +24,21 @@ struct NativeWindowList: Sendable {
   }
 
   func snapshots(
-    for request: WindowListRequest, selection: UInt32,
-    target: CGWindowID? = nil, point: CGPoint = .zero,
+    selection: UInt32, target: CGWindowID = 0, point: CGPoint = .zero,
     transform: (@Sendable (CGPoint) -> CGPoint)? = nil
   ) throws -> [WindowSnapshot] {
-    let source = provider?.windowList(for: request)
+    let source = provider?.windowList()
     if provider != nil && source == nil { throw WindowSnapshotQueryError.windowListUnavailable }
 
-    let options = WindowManagementMacOSWindowListRequest(
-      selection: selection, options: request.options.rawValue,
-      relative_window_identifier: request.windowIdentifier,
-      target_window_identifier: target ?? 0, x: point.x, y: point.y)
+    let request = WindowManagementMacOSWindowSelection(
+      selection: selection, target_window_identifier: target, x: point.x, y: point.y)
     let callbacks =
       owner != nil || transform != nil ? Callbacks(owner: owner, transform: transform) : nil
     let result = filter.withNativeFilter { compiled in
       withExtendedLifetime((source, callbacks)) {
         levels.withUnsafeBufferPointer { levels in
-          window_management_macos_copy_window_list(
-            options, compiled, levels.baseAddress, levels.count,
+          window_management_macos_copy_default_window_list(
+            request, compiled, levels.baseAddress, levels.count,
             source.map { UnsafeRawPointer(Unmanaged.passUnretained($0).toOpaque()) },
             callbacks.map { UnsafeRawPointer(Unmanaged.passUnretained($0).toOpaque()) },
             owner == nil ? nil : Self.resolveOwner, transform == nil ? nil : Self.transformPoint)

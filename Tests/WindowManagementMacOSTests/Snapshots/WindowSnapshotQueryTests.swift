@@ -18,25 +18,13 @@ final class WindowSnapshotQueryTests: XCTestCase {
     XCTAssertTrue(try WindowSnapshotQuery(listProvider: provider).snapshots().isEmpty)
   }
 
-  func testSnapshotQueryReadsDefaultOnScreenWindowList() throws {
+  func testSnapshotQueryReadsTheWindowList() throws {
     let provider = WindowListProviderSpy(entries: [])
     let query = WindowSnapshotQuery(listProvider: provider)
 
     _ = try query.snapshots()
 
-    XCTAssertEqual(provider.requests, [.onScreenWindows])
-  }
-
-  func testSnapshotQueryForwardsCustomWindowListOptions() throws {
-    let provider = WindowListProviderSpy(entries: [])
-    let query = WindowSnapshotQuery(
-      request: .windows(options: [.optionAll]),
-      listProvider: provider
-    )
-
-    _ = try query.snapshots()
-
-    XCTAssertEqual(provider.requests, [.windows(options: [.optionAll])])
+    XCTAssertEqual(provider.readCount, 1)
   }
 
   func testSnapshotQueryFiltersByLayer() throws {
@@ -344,7 +332,7 @@ final class WindowSnapshotQueryTests: XCTestCase {
     XCTAssertEqual(updated.map(\.windowIdentifier), [222])
     XCTAssertEqual(updated.first?.ownerBundleIdentifier, "com.example.updated")
     XCTAssertEqual(bundleProvider.requests, [123, 123])
-    XCTAssertEqual(provider.requests, [.onScreenWindows, .onScreenWindows])
+    XCTAssertEqual(provider.readCount, 2)
   }
 
   func testSnapshotQueryFiltersExcludedOwnerApplicationIdentifiers() throws {
@@ -483,19 +471,7 @@ final class WindowSnapshotQueryTests: XCTestCase {
     let snapshot = try query.snapshot(for: 222)
 
     XCTAssertEqual(snapshot?.windowIdentifier, 222)
-    XCTAssertEqual(provider.requests, [.window(222)])
-  }
-
-  func testSnapshotForWindowIdentifierForwardsCustomSingleWindowListOptions() throws {
-    let provider = WindowListProviderSpy(entries: [])
-    let query = WindowSnapshotQuery(
-      makeSingleWindowRequest: { .window($0, options: [.optionAll]) },
-      listProvider: provider
-    )
-
-    _ = try query.snapshot(for: 222)
-
-    XCTAssertEqual(provider.requests, [.window(222, options: [.optionAll])])
+    XCTAssertEqual(provider.readCount, 1)
   }
 
   func testSnapshotForWindowIdentifierReturnsNilWhenFilteredOut() throws {
@@ -519,18 +495,13 @@ final class WindowSnapshotQueryTests: XCTestCase {
     }
   }
 
-  func testSnapshotForWindowIdentifierUsesRequestedTargetInDifferentSourceQuery() throws {
+  func testSnapshotForWindowIdentifierSelectsOnlyTheRequestedTarget() throws {
     let provider = WindowListProviderSpy(entries: [
       makeWindowEntry(layer: 0, frame: .zero, ownerProcessIdentifier: 123, windowIdentifier: 111),
       makeWindowEntry(layer: 0, frame: .zero, ownerProcessIdentifier: 456, windowIdentifier: 222),
     ])
-    let query = WindowSnapshotQuery(
-      makeSingleWindowRequest: { _ in
-        .window(111, options: .optionOnScreenAboveWindow)
-      },
-      listProvider: provider)
+    let query = WindowSnapshotQuery(listProvider: provider)
     XCTAssertEqual(try query.snapshot(for: 222)?.ownerProcessIdentifier, 456)
-    XCTAssertEqual(provider.requests, [.window(111, options: .optionOnScreenAboveWindow)])
   }
 
   func testSnapshotForWindowIdentifierSkipsUnrelatedEntriesWithoutResolvingOwners() throws {
@@ -543,7 +514,7 @@ final class WindowSnapshotQueryTests: XCTestCase {
 
     XCTAssertNil(try query.snapshot(for: 222))
     XCTAssertEqual(bundleProvider.requests, [])
-    XCTAssertEqual(provider.requests, [.window(222)])
+    XCTAssertEqual(provider.readCount, 1)
   }
 
   func testSnapshotForWindowIdentifierReadsMatchedIDOnceAndStopsBeforeTail() throws {
@@ -568,7 +539,7 @@ final class WindowSnapshotQueryTests: XCTestCase {
     XCTAssertEqual(winner.lookedUpKeys.count, 6)
     XCTAssertEqual(tail.lookedUpKeys, [])
     XCTAssertEqual(bundleProvider.requests, [456])
-    XCTAssertEqual(provider.requests, [.window(222)])
+    XCTAssertEqual(provider.readCount, 1)
   }
 
   func testSnapshotQueryReturnsTopmostMatchingWindowWhenLimited() throws {

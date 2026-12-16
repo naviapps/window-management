@@ -107,8 +107,10 @@ for storage or reuse. For a supplied area, pass it as a single main display to
 the placement resolver. Placement requests normalize nonfinite insets to zero.
 Use a finite inset at or beyond half the shortest dimension to collapse it.
 Movement returns a frame and indicates whether it requires a write.
-`window_management_macos_copy_window_list` selects visible windows, point hits,
-or an exact window. A successful result holds a count and, for a nonempty list,
+`window_management_macos_copy_default_window_list` uses the system list matching
+the selection. `window_management_macos_copy_window_list` accepts explicit Core
+Graphics list options and a relative window ID. Both select visible windows, point
+hits, or an exact window. A successful result holds a count and, for a nonempty list,
 an owned snapshot handle. Use `window_management_macos_window_snapshot_at` to
 read the PID, window ID, normalized frame and optional UTF-8 metadata by index.
 Copy any text you need before freeing the handle with

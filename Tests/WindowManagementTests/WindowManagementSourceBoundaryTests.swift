@@ -28,7 +28,6 @@ final class WindowManagementSourceBoundaryTests: XCTestCase {
     let internalTypes = [
       "NativeWindowList",
       "WindowListProviding",
-      "WindowListRequest",
     ]
 
     for internalType in internalTypes {

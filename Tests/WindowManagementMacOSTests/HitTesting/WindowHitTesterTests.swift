@@ -123,7 +123,7 @@ final class WindowHitTesterTests: XCTestCase {
       ]))
     XCTAssertEqual(rows[3].lookedUpKeys, [])
     XCTAssertEqual(bundleProvider.requests, [333])
-    XCTAssertEqual(provider.requests, [.onScreenWindows])
+    XCTAssertEqual(provider.readCount, 1)
   }
 
   func testHitTesterSkipsMetadataForRejectedWindowIdentifiers() {
@@ -159,7 +159,7 @@ final class WindowHitTesterTests: XCTestCase {
       XCTAssertEqual(hitTester.hitTest(at: point), .miss(.noMatchingWindowAtPoint))
     }
     XCTAssertEqual(bundleProvider.requests, [111])
-    XCTAssertEqual(provider.requests.count, 4)
+    XCTAssertEqual(provider.readCount, 4)
   }
 
   func testHitTesterSkipsBundleLookupForWindowsOutsidePoint() {
@@ -208,25 +208,13 @@ final class WindowHitTesterTests: XCTestCase {
     XCTAssertEqual(transformCount.withLock { $0 }, 0)
   }
 
-  func testHitTesterReadsDefaultOnScreenWindowList() {
+  func testHitTesterReadsTheWindowList() {
     let provider = WindowListProviderSpy(entries: [])
     let hitTester = WindowHitTester(listProvider: provider)
 
     _ = hitTester.hitTest(at: CGPoint(x: 10, y: 10))
 
-    XCTAssertEqual(provider.requests, [.onScreenWindows])
-  }
-
-  func testHitTesterForwardsCustomWindowListOptions() {
-    let provider = WindowListProviderSpy(entries: [])
-    let hitTester = WindowHitTester(
-      request: .windows(options: [.optionAll]),
-      listProvider: provider
-    )
-
-    _ = hitTester.hitTest(at: CGPoint(x: 10, y: 10))
-
-    XCTAssertEqual(provider.requests, [.windows(options: [.optionAll])])
+    XCTAssertEqual(provider.readCount, 1)
   }
 
   func testHitTesterReturnsNoMatchingWindowAtPointWhenNoFrameContainsPoint() {

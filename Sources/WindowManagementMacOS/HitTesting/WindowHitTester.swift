@@ -4,7 +4,6 @@ import WindowManagement
 /// System-backed hit tester for selecting the topmost matching window at a point.
 /// A native window with zero overall alpha does not count as a hit.
 public struct WindowHitTester: WindowHitTesting, Sendable {
-  private let request: WindowListRequest
   private let pointTransform: (@Sendable (CGPoint) -> CGPoint)?
   private let native: NativeWindowList
 
@@ -39,14 +38,12 @@ public struct WindowHitTester: WindowHitTesting, Sendable {
   }
 
   init(
-    request: WindowListRequest = .onScreenWindows,
     listProvider: (any WindowListProviding)?,
     pointTransform: (@Sendable (CGPoint) -> CGPoint)? = nil,
     ownerBundleIdentifierProvider: (any WindowOwnerBundleIdentifierProviding)? = nil,
     filter: WindowSnapshotFilter = .init(),
     windowLayers: Set<CGWindowLevel> = [0]
   ) {
-    self.request = request
     self.pointTransform = pointTransform
     native = NativeWindowList(
       filter: filter, levels: windowLayers, provider: listProvider,
@@ -57,7 +54,7 @@ public struct WindowHitTester: WindowHitTesting, Sendable {
   public func hitTest(at point: CGPoint) -> WindowHitTestResult {
     do {
       let hit = try native.snapshots(
-        for: request, selection: 2, point: point, transform: pointTransform
+        selection: 2, point: point, transform: pointTransform
       ).first
       return hit.map(WindowHitTestResult.hit) ?? .miss(.noMatchingWindowAtPoint)
     } catch {

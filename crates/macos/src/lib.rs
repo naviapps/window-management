@@ -37,6 +37,22 @@ pub enum Selection {
     Window(u32),
 }
 
+impl Selection {
+    fn default_list_options(self) -> (CGWindowListOption, u32) {
+        match self {
+            Self::Window(id) => (
+                CGWindowListOption::OptionIncludingWindow
+                    | CGWindowListOption::ExcludeDesktopElements,
+                id,
+            ),
+            _ => (
+                CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements,
+                0,
+            ),
+        }
+    }
+}
+
 /// A copied window snapshot. Strings are absent when the system omits the metadata.
 #[derive(Debug)]
 pub struct WindowSnapshot {
@@ -68,18 +84,17 @@ impl<'a> Query<'a> {
     /// Read the system list using the native window and application lookup.
     /// None indicates the window server is unavailable. An empty list means no matches.
     pub fn read(&self) -> Option<Vec<WindowSnapshot>> {
-        let (options, relative) = match self.selection {
-            Selection::Window(id) => (
-                CGWindowListOption::OptionIncludingWindow
-                    | CGWindowListOption::ExcludeDesktopElements,
-                id,
-            ),
-            _ => (
-                CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements,
-                0,
-            ),
-        };
-        self.read_with(options.bits(), relative, bundle_identifier, |x, y| (x, y))
+        self.read_default_with(bundle_identifier, |x, y| (x, y))
+    }
+
+    /// Read the default system list using synchronous host callbacks.
+    pub fn read_default_with(
+        &self,
+        owner: impl Fn(i32) -> Option<String>,
+        transform_point: impl FnOnce(f64, f64) -> (f64, f64),
+    ) -> Option<Vec<WindowSnapshot>> {
+        let (options, relative) = self.selection.default_list_options();
+        self.read_with(options.bits(), relative, owner, transform_point)
     }
 
     /// Override the system list options and synchronous host callbacks.
@@ -246,4 +261,30 @@ fn cg_rect(frame: Rect) -> CGRect {
         CGPoint::new(frame.x, frame.y),
         CGSize::new(frame.width, frame.height),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_selection_uses_the_expected_default_window_list() {
+        let on_screen =
+            CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements;
+        for selection in [
+            Selection::All,
+            Selection::First,
+            Selection::AtPoint { x: 4.0, y: 5.0 },
+        ] {
+            let (options, relative) = selection.default_list_options();
+            assert_eq!(options.bits(), on_screen.bits());
+            assert_eq!(relative, 0);
+        }
+
+        let including_window =
+            CGWindowListOption::OptionIncludingWindow | CGWindowListOption::ExcludeDesktopElements;
+        let (options, relative) = Selection::Window(42).default_list_options();
+        assert_eq!(options.bits(), including_window.bits());
+        assert_eq!(relative, 42);
+    }
 }
