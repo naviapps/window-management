@@ -7,7 +7,7 @@ onboarding, product policy, persistence and UI.
 ## Documentation
 
 - [Geometry, filters and requests](docs/swift.md) for Swift.
-- [Native macOS queries, hit testing, placement and Accessibility](docs/swift-macos.md).
+- [Native macOS queries, hit testing, placement and Accessibility](docs/swift-macos.md) for Rust and C.
 - [Windows behavior](#windows-behavior).
 - [Development](#development) covers setup, checks, native artifacts and owned fixtures.
 
@@ -17,8 +17,8 @@ onboarding, product policy, persistence and UI.
 
 Check out the desired SDK revision and run `mise run prepare-native`
 after installing the [development tools](#setup-and-checks). From your Swift
-package, use a local dependency on that checkout. Select `WindowManagement`
-for values and codecs or `WindowManagementMacOS` for native macOS control.
+package, use a local dependency on that checkout. The `WindowManagement`
+product provides values, geometry and codecs.
 
 A Swift 6.3 client on macOS 26 can use this manifest with the SDK in a sibling directory.
 
@@ -37,7 +37,6 @@ let package = Package(
       name: "WindowClient",
       dependencies: [
         .product(name: "WindowManagement", package: "window-management"),
-        .product(name: "WindowManagementMacOS", package: "window-management"),
       ])
   ]
 )
@@ -176,26 +175,8 @@ let request = WindowPlacementRequest(
 let leftHalf = WindowRequestResolver.placement(request, windowFrame: .zero, in: [display])
 ```
 
-To place a live Accessibility window captured by the host, call the native
-adapter from the main actor after obtaining Accessibility permission:
-
-```swift
-import ApplicationServices
-import WindowManagement
-import WindowManagementMacOS
-
-@MainActor
-func centerCapturedWindow(_ window: AXUIElement) throws {
-  try WindowPlacer.placeCapturedWindow(
-    .init(placement: .centered(widthRatio: 0.8, heightRatio: 0.8)),
-    on: window
-  )
-}
-```
-
-The Swift adapter can capture the window at a point and place that same window.
-See [Accessibility window capture](docs/swift-macos.md#capturing-a-window-at-a-point)
-and the [Swift migration guide](docs/swift-macos.md#migrating-swift-window-control).
+Use the [native macOS APIs](docs/swift-macos.md) to capture a live Accessibility
+window at a point and place that same window.
 
 ## Platform contracts
 
@@ -291,7 +272,7 @@ to keep the pinned tools available in temporary clients.
 | `check-source`       | Rust formatting, Clippy and workspace tests with `--locked --offline`       |
 | `check-bindings`     | Shared lint and generated C header validation                               |
 | `test`               | Swift tests with warnings treated as errors                                 |
-| `test-consumer`      | Installed Swift products, geometry, filters and native API signatures       |
+| `test-consumer`      | Installed Swift values, geometry, filters and request codecs                |
 | `prepare-native`     | Verify the universal macOS framework and rebuild it if needed               |
 
 Use `mise run sdk-tooling -- quality check` to lint owned source and `quality format`
@@ -322,9 +303,9 @@ gh workflow run check-sdk-distribution.yml -R naviapps/sdk-tooling \
 ### Consumers and artifacts
 
 The Swift fixture installs the manifest, sources, framework, notices and license.
-It checks public geometry, filtering, and native operation signatures with
-synthetic values. See the [owned platform checks](#owned-platform-acceptance) for
-live window-list verification.
+It checks public values, geometry, filtering and codecs with synthetic inputs.
+See the [owned platform checks](#owned-platform-acceptance) for live window-list
+verification through the C ABI.
 
 The installed-client check requires a clean committed checkout, pinned Rust and
 Xcode on macOS. Run `mise run sdk-tooling -- rust-c-consumers` after

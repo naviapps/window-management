@@ -29,27 +29,12 @@ public struct WindowSnapshot: Equatable, Hashable, Sendable, Codable {
     title: String? = nil,
     frame: CGRect
   ) {
-    self.init(
-      ownerProcessIdentifier: ownerProcessIdentifier, windowIdentifier: windowIdentifier,
-      ownerName: ownerName, ownerBundleIdentifier: ownerBundleIdentifier, title: title,
-      normalizedFrame: frame.finiteStandardized)
-  }
-
-  /// Wraps a frame already normalized by the native window query.
-  package init(
-    ownerProcessIdentifier: pid_t,
-    windowIdentifier: CGWindowID,
-    ownerName: String?,
-    ownerBundleIdentifier: String?,
-    title: String?,
-    normalizedFrame: CGRect
-  ) {
     self.ownerProcessIdentifier = ownerProcessIdentifier
     self.windowIdentifier = windowIdentifier
     self.ownerName = ownerName
     self.ownerBundleIdentifier = ownerBundleIdentifier
     self.title = title
-    self.frame = normalizedFrame
+    self.frame = frame.finiteStandardized
   }
 
   /// Restores a snapshot using the same standardized frame as direct construction.

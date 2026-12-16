@@ -3,7 +3,7 @@
 # Window geometry, filters and requests
 
 Swift uses Rust geometry, snapshot filtering and request contracts.
-For platform control, see the [native macOS guide](swift-macos.md)
+For platform control, see the [macOS Rust and C APIs](swift-macos.md)
 and [Windows behavior](../README.md#windows-behavior).
 
 ## Overview
@@ -14,7 +14,7 @@ Use `WindowSnapshot` and `WindowSnapshotFilter` for window metadata and filterin
 
 `WindowRequestResolver` selects displays and plans placement and movement from
 caller-supplied frames and displays.
-Native operations use `WindowPlacementRequest` and `WindowMoveRequest`.
+Use `WindowPlacementRequest` and `WindowMoveRequest` to describe placement and movement.
 
 Snapshot filters compile their immutable include/exclude sets in Rust. A value copy
 retains the native selector, and concurrent queries never mutate it. Numeric conditions
@@ -45,8 +45,8 @@ windows whose centers lie in gaps between displays. Selection uses full display
 bounds, while placement and movement can use visible bounds for the resulting frame.
 Adjacent-display movement keeps the normalized frame when the window is already on
 the only display. A removed display identifier or a window outside all displays follows the
-selected fallback. Native macOS focused operations default to first-display
-fallback. Request resolvers and captured-window placement default to no fallback.
+selected fallback. Request resolvers default to no fallback. The native macOS
+Rust and C placement APIs take an explicit fallback.
 Request construction normalizes nonfinite point coordinates and negative ordered
 indexes to zero. An empty display list produces no frame. Geometry resolution
 operates on the supplied display and window values.
@@ -82,9 +82,9 @@ let snapshot = WindowSnapshot(
 
 Swift snapshots normalize saved and newly assigned frames with Rust.
 `WindowSnapshot.contains` tests the normalized frame and excludes maximum edges.
-The macOS hit tester uses those bounds and the shared snapshot filter while
-keeping native front-to-back order. It reports a captured snapshot, an
-unavailable source, or no matching window.
+The native macOS query uses those bounds and the shared snapshot filter while
+keeping native front-to-back order. It distinguishes an unavailable source
+from an available source with no matching window.
 
 ## Requests and JSON
 

@@ -40,10 +40,23 @@ static void check_canonical_filter(void) {
     window_management_window_filter_destroy(filter);
 }
 
+static uint32_t record_capture_callback(const void *context) {
+    ++*(unsigned *)context;
+    return 0;
+}
+
+static uint32_t record_capture_owner(const void *context, int32_t pid) {
+    (void)pid;
+    return record_capture_callback(context);
+}
+
 static void check_captured_window_placement(void) {
+    unsigned callbacks = 0;
     const WindowManagementMacOSCapturedWindow miss =
-        window_management_macos_capture_window(NAN, 0, 0, 0.016f, NULL, NULL, NULL);
+        window_management_macos_capture_window(
+            NAN, 0, 0, 0.016f, &callbacks, record_capture_callback, record_capture_owner);
     assert(miss.window == NULL && miss.process_identifier == 0);
+    assert(callbacks == 0);
     const WindowManagementPlacementRequest placement = {0};
     const WindowManagementRectResult frame = window_management_macos_captured_window_frame(NULL);
     assert(frame.code == 1 && frame.frame.x == 0 && frame.frame.y == 0 &&

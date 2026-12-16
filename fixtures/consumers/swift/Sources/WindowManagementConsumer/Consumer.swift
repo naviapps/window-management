@@ -1,8 +1,6 @@
-import ApplicationServices
 import CoreGraphics
 import Foundation
 import WindowManagement
-import WindowManagementMacOS
 
 private struct AcceptanceFailure: Error {
   let message: String
@@ -12,8 +10,7 @@ private func require(_ condition: Bool, _ message: String) throws {
   guard condition else { throw AcceptanceFailure(message: message) }
 }
 
-// Compile the public contracts from the installed package without controlling a live window.
-@MainActor
+// Compile the value and provider contracts from the installed package.
 private func checkPublicConformances() {
   func value<T: Codable & Hashable & Sendable>(_: T.Type) {}
   value(DisplayArea.self)
@@ -24,24 +21,12 @@ private func checkPublicConformances() {
   sendable((any WindowHitTesting).self)
   sendable((any WindowSnapshotProviding).self)
   sendable((any WindowSnapshotResolving).self)
-
-  let _: any WindowHitTesting = WindowHitTester()
-  let _: any WindowSnapshotProviding & WindowSnapshotResolving = WindowSnapshotQuery()
-  let _: (AXUIElement) -> CGRect? = WindowPlacer.capturedWindowFrame
-  let _:
-    @MainActor (WindowPlacementRequest, AXUIElement, DisplayFallback)
-      throws(WindowPlacementError) -> Void = WindowPlacer.placeCapturedWindow
 }
 
 @main
 struct WindowManagementConsumer {
-  @MainActor
   static func main() throws {
     checkPublicConformances()
-    try require(
-      AccessibilityWindowCapture.capture(
-        at: .zero, messagingTimeout: 0) == nil,
-      "The installed Accessibility capture accepted a zero timeout")
     let original = CGRect(x: 20, y: 30, width: 200, height: 120)
     let area = CGRect(x: 0, y: 20, width: 800, height: 560)
     let savedDisplay = Data(
@@ -113,6 +98,6 @@ struct WindowManagementConsumer {
     try require(
       WindowRequestResolver.placement(request, windowFrame: original, in: []) == nil,
       "The installed resolver accepted a placement without any display")
-    print("Standalone WindowManagement and WindowManagementMacOS acceptance passed.")
+    print("Standalone WindowManagement acceptance passed.")
   }
 }

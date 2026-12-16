@@ -1,7 +1,6 @@
 import AppKit
+import CWindowManagement
 import CoreGraphics
-import WindowManagement
-import WindowManagementMacOS
 import XCTest
 
 @MainActor
@@ -85,14 +84,10 @@ final class OwnedWindowListRuntimeTests: XCTestCase {
         else { return nil }
         return rows
       }
-      let filter = WindowSnapshotFilter(
-        includedOwnerProcessIdentifiers: [Int64(process)],
-        includedWindowIdentifiers: Set(identifiers.map { UInt64($0) }))
-      let query = WindowSnapshotQuery(filter: filter)
-      let topmost = WindowSnapshotQuery(filter: filter, limit: .topmostMatchingWindow)
-      let hitTester = WindowHitTester(filter: filter)
+      let filter = try compileFilter(identifiers: identifiers, process: process)
+      defer { window_management_window_filter_destroy(filter) }
 
-      let listed = try query.snapshots()
+      let listed = try snapshots(filter: filter)
       try require(
         listed.map(\.windowIdentifier) == initial.map(\.identifier),
         "The constrained query did not preserve the owned CG source order")
@@ -100,7 +95,8 @@ final class OwnedWindowListRuntimeTests: XCTestCase {
         listed.allSatisfy { $0.ownerProcessIdentifier == process },
         "The constrained query returned a different owning process")
       for row in initial {
-        guard let snapshot = try query.snapshot(for: row.identifier) else {
+        guard let snapshot = try snapshots(.exact, filter: filter, target: row.identifier).first
+        else {
           throw OwnedCGFailure.semantic("The known-ID query did not return the owned window")
         }
         try require(
@@ -114,7 +110,7 @@ final class OwnedWindowListRuntimeTests: XCTestCase {
       }
       let point = CGPoint(x: overlap.midX, y: overlap.midY)
       evidence["pointFromQueriedCGFrames"] = [Double(point.x), Double(point.y)]
-      try assertTopmost(frontID, query: topmost, hitTester: hitTester, point: point)
+      try assertTopmost(frontID, filter: filter, point: point)
       appendObservation("initial", rows: listed, to: &evidence)
 
       front.alphaValue = 0
@@ -131,7 +127,8 @@ final class OwnedWindowListRuntimeTests: XCTestCase {
       }
       let transparentFront = transparentRows.first { $0.identifier == frontID }
       let transparentFrontWasFirst = transparentRows.first?.identifier == frontID
-      let transparentHit = hitTester.hitTest(at: point).snapshot?.windowIdentifier
+      let transparentHits = try snapshots(.atPoint, filter: filter, point: point)
+      let transparentHit = transparentHits.first?.windowIdentifier
       evidence["fullyTransparentOverlap"] = [
         "frontReturnedInOnScreenList": transparentFront != nil,
         "frontFirstInOnScreenList": transparentFrontWasFirst,
@@ -143,7 +140,7 @@ final class OwnedWindowListRuntimeTests: XCTestCase {
       try require(transparentHit == backID, "A fully transparent window won the owned CG hit")
       if transparentFront != nil {
         try require(
-          try query.snapshots().contains { $0.windowIdentifier == frontID },
+          try snapshots(filter: filter).contains { $0.windowIdentifier == frontID },
           "Alpha filtering leaked into snapshot enumeration")
       }
 
@@ -156,7 +153,7 @@ final class OwnedWindowListRuntimeTests: XCTestCase {
         else { return nil }
         return true
       }
-      try assertTopmost(frontID, query: topmost, hitTester: hitTester, point: point)
+      try assertTopmost(frontID, filter: filter, point: point)
 
       back.orderFrontRegardless()
       let reordered = try waitFor(
@@ -167,8 +164,8 @@ final class OwnedWindowListRuntimeTests: XCTestCase {
         else { return nil }
         return rows
       }
-      try assertTopmost(backID, query: topmost, hitTester: hitTester, point: point)
-      let reorderedSnapshots = try query.snapshots()
+      try assertTopmost(backID, filter: filter, point: point)
+      let reorderedSnapshots = try snapshots(filter: filter)
       try require(
         reorderedSnapshots.map(\.windowIdentifier) == reordered.map(\.identifier),
         "The constrained query did not retain both reordered owned windows")
@@ -184,11 +181,11 @@ final class OwnedWindowListRuntimeTests: XCTestCase {
         else { return nil }
         return rows
       }
-      let remaining = try query.snapshots()
+      let remaining = try snapshots(filter: filter)
       try require(
         remaining.map(\.windowIdentifier) == [frontID],
         "A fresh on-screen query retained the closed window")
-      try assertTopmost(frontID, query: topmost, hitTester: hitTester, point: point)
+      try assertTopmost(frontID, filter: filter, point: point)
       appendObservation("after-close", rows: remaining, to: &evidence)
       for window in windowsToClose {
         window.orderOut(nil)
@@ -238,15 +235,71 @@ final class OwnedWindowListRuntimeTests: XCTestCase {
   }
 
   private func assertTopmost(
-    _ identifier: CGWindowID, query: WindowSnapshotQuery, hitTester: WindowHitTester,
-    point: CGPoint
+    _ identifier: CGWindowID, filter: OpaquePointer, point: CGPoint
   ) throws {
     try require(
-      try query.snapshots().map(\.windowIdentifier) == [identifier],
+      try snapshots(.first, filter: filter).map(\.windowIdentifier) == [identifier],
       "The topmost-limited query returned a different owned window")
     try require(
-      hitTester.hitTest(at: point).snapshot?.windowIdentifier == identifier,
+      try snapshots(.atPoint, filter: filter, point: point).map(\.windowIdentifier) == [identifier],
       "The CG-frame hit did not return the topmost owned window")
+  }
+
+  private enum Selection: UInt32 {
+    case all = 0
+    case first = 1
+    case atPoint = 2
+    case exact = 3
+  }
+
+  private struct Snapshot {
+    let windowIdentifier: CGWindowID
+    let ownerProcessIdentifier: pid_t
+    let frame: CGRect
+  }
+
+  private func compileFilter(identifiers: Set<CGWindowID>, process: pid_t) throws -> OpaquePointer {
+    let constraints = [
+      "includedOwnerProcessIdentifiers": [Int64(process)],
+      "includedWindowIdentifiers": identifiers.sorted().map(Int64.init),
+    ]
+    let data = try JSONSerialization.data(withJSONObject: constraints)
+    var json: OpaquePointer?
+    let filter = data.withUnsafeBytes { bytes in
+      window_management_window_filter_compile(
+        bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count, &json)
+    }
+    window_management_json_destroy(json)
+    guard let filter else {
+      throw OwnedCGFailure.semantic("The native filter rejected the owned identifiers")
+    }
+    return filter
+  }
+
+  private func snapshots(
+    _ selection: Selection = .all, filter: OpaquePointer, target: CGWindowID = 0,
+    point: CGPoint = .zero
+  ) throws -> [Snapshot] {
+    let request = WindowManagementMacOSWindowSelection(
+      selection: selection.rawValue, target_window_identifier: target, x: point.x, y: point.y)
+    var level: CGWindowLevel = 0
+    let result = window_management_macos_copy_default_window_list(
+      request, filter, &level, 1, nil, nil, nil, nil)
+    defer { window_management_macos_window_snapshots_destroy(result.snapshots) }
+    try require(
+      result.status == WindowManagementMacOSWindowListStatus_Success,
+      "The native query could not read the owned windows")
+    return try (0..<result.count).map { index in
+      var view = WindowManagementMacOSWindowSnapshotView()
+      try require(
+        window_management_macos_window_snapshot_at(result.snapshots, index, &view) == 1,
+        "The native query could not project a returned owned window")
+      let frame = view.frame
+      return Snapshot(
+        windowIdentifier: view.window_identifier,
+        ownerProcessIdentifier: view.owner_process_identifier,
+        frame: CGRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height))
+    }
   }
 
   private struct RawWindow {
@@ -295,7 +348,7 @@ final class OwnedWindowListRuntimeTests: XCTestCase {
   }
 
   private func appendObservation(
-    _ phase: String, rows: [WindowSnapshot], to evidence: inout [String: Any]
+    _ phase: String, rows: [Snapshot], to evidence: inout [String: Any]
   ) {
     var observations = evidence["observations"] as? [[String: Any]] ?? []
     observations.append([

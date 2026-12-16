@@ -8,9 +8,6 @@ let package = Package(
   targets: [
     .executableTarget(
       name: "WindowManagementConsumer",
-      dependencies: [
-        .product(name: "WindowManagement", package: "window-management"),
-        .product(name: "WindowManagementMacOS", package: "window-management"),
-      ])
+      dependencies: [.product(name: "WindowManagement", package: "window-management")])
   ]
 )

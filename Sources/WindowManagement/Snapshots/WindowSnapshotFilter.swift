@@ -98,13 +98,6 @@ public struct WindowSnapshotFilter: Hashable, Sendable, Codable {
       ownerApplicationIdentifier: snapshot.ownerBundleIdentifier)
   }
 
-  /// Borrows the immutable compiled selector for a synchronous native query.
-  package func withNativeFilter<Value>(_ operation: (OpaquePointer) throws -> Value) rethrows
-    -> Value
-  {
-    try compiled.withOwner(operation)
-  }
-
   /// Applies the shared selector before constructing or enriching a snapshot.
   package func includes(
     windowIdentifier: CGWindowID, ownerProcessIdentifier: pid_t,
@@ -136,9 +129,6 @@ private final class CompiledWindowFilter: @unchecked Sendable {
       throw WindowRequestCodecError.invalidData("Native snapshot filter owner is unavailable.")
     }
     return (compiled, canonical)
-  }
-  func withOwner<Value>(_ operation: (OpaquePointer) throws -> Value) rethrows -> Value {
-    try withExtendedLifetime(self) { try operation(owner) }
   }
   func includes(window: UInt64, process: Int64, application: String?) -> Bool {
     withExtendedLifetime(self) {
