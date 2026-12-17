@@ -1,12 +1,13 @@
 # WindowManagement
 
 Rust-backed window geometry, display selection and native window management.
-Rust, Swift and C clients share the same deterministic core. Hosts own permission
-onboarding, product policy, persistence and UI.
+Swift exposes typed window requests and the shared JSON codecs. Hosts own
+permission onboarding, product policy, persistence and UI.
 
 ## Documentation
 
-- [Geometry, filters and requests](docs/swift.md) for Swift.
+- [Requests and JSON codecs](docs/swift.md) for Swift.
+- [Portable geometry and filters](#portable-geometry-and-filters) for Rust and C.
 - [Native macOS queries, hit testing, placement and Accessibility](docs/swift-macos.md) for Rust and C.
 - [Windows behavior](#windows-behavior).
 - [Development](#development) covers setup, checks, native artifacts and owned fixtures.
@@ -18,7 +19,7 @@ onboarding, product policy, persistence and UI.
 Check out the desired SDK revision and run `mise run prepare-native`
 after installing the [development tools](#setup-and-checks). From your Swift
 package, use a local dependency on that checkout. The `WindowManagement`
-product provides values, geometry and codecs.
+product provides placement and movement request types and JSON codecs.
 
 A Swift 6.3 client on macOS 26 can use this manifest with the SDK in a sibling directory.
 
@@ -154,36 +155,32 @@ C query views borrow their owner. Bindings copy foreign strings and arrays befor
 release. Buffers must remain readable/writable for declared sizes; null/count/alignment
 checks cannot establish arbitrary pointer validity.
 
-## Usage
-
-Calculate a frame from synthetic geometry without querying or controlling desktop windows:
-
-```swift
-import CoreGraphics
-import WindowManagement
-
-let display = Display(
-  frame: CGRect(x: 0, y: 0, width: 1440, height: 900),
-  visibleFrame: CGRect(x: 0, y: 44, width: 1440, height: 812),
-  isMain: true
-)
-let request = WindowPlacementRequest(
-  placement: .grid(columns: 2, rows: 1, column: 0, row: 0, columnSpan: 1, rowSpan: 1),
-  display: .main,
-  inset: 8
-)
-let leftHalf = WindowRequestResolver.placement(request, windowFrame: .zero, in: [display])
-```
-
-Use the [native macOS APIs](docs/swift-macos.md) to capture a live Accessibility
-window at a point and place that same window.
-
 ## Platform contracts
 
-See the [shared geometry, snapshot filters and JSON contracts](docs/swift.md)
-and the [native macOS guide](docs/swift-macos.md). Native operations can be
-constrained by the target application. Close and state requests can finish
-later, and the target application controls saving data.
+See the [native macOS guide](docs/swift-macos.md) for queries and control.
+The target application can constrain native operations and controls whether to
+save its data. Close and state requests can finish later.
+
+### Portable geometry and filters
+
+Use Rust's [`PlacementRequest` and `MoveRequest`](crates/core/src/requests.rs)
+or the [C planning functions](#c) to calculate frames from supplied geometry.
+Use one coordinate space for all bounds, frames and points. Display selection
+uses normalized full bounds, and placement and movement can use visible bounds.
+Containing-window selection takes the greatest positive overlap. Ties prefer
+center containment, then stable display order. Zero-sized windows use center
+containment alone. Display order compares x, y, width and height, then identifier,
+with absent identifiers last. Equal keys retain input order. A missing target
+follows the requested fallback, and an empty display list produces no frame.
+
+Use Rust's [`SnapshotFilter`](crates/core/src/snapshots.rs) or the [C compiled
+filter](#c) for snapshot selection. Filters treat application identifiers as
+opaque UTF-8 and match them byte for byte. Numeric conditions can reject a
+candidate before the host resolves its application identifier. The JSON keys
+are `includedOwnerApplicationIdentifiers` and `excludedOwnerApplicationIdentifiers`.
+Hosts restoring filters saved with `includedOwnerBundleIdentifiers` or
+`excludedOwnerBundleIdentifiers` rename those keys before decoding, preserving
+their identifier arrays.
 
 ### Windows behavior
 
@@ -272,7 +269,7 @@ to keep the pinned tools available in temporary clients.
 | `check-source`       | Rust formatting, Clippy and workspace tests with `--locked --offline`       |
 | `check-bindings`     | Shared lint and generated C header validation                               |
 | `test`               | Swift tests with warnings treated as errors                                 |
-| `test-consumer`      | Installed Swift values, geometry, filters and request codecs                |
+| `test-consumer`      | Installed Swift request types and JSON codecs                               |
 | `prepare-native`     | Verify the universal macOS framework and rebuild it if needed               |
 
 Use `mise run sdk-tooling -- quality check` to lint owned source and `quality format`
@@ -303,7 +300,7 @@ gh workflow run check-sdk-distribution.yml -R naviapps/sdk-tooling \
 ### Consumers and artifacts
 
 The Swift fixture installs the manifest, sources, framework, notices and license.
-It checks public values, geometry, filtering and codecs with synthetic inputs.
+It checks public request types, strict JSON codecs and Codable round trips.
 See the [owned platform checks](#owned-platform-acceptance) for live window-list
 verification through the C ABI.
 

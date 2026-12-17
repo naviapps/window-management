@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 import WindowManagement
 
@@ -10,94 +9,49 @@ private func require(_ condition: Bool, _ message: String) throws {
   guard condition else { throw AcceptanceFailure(message: message) }
 }
 
-// Compile the value and provider contracts from the installed package.
 private func checkPublicConformances() {
   func value<T: Codable & Hashable & Sendable>(_: T.Type) {}
+  value(WindowPlacement.self)
+  value(DisplayTarget.self)
   value(DisplayArea.self)
-  value(DisplayFallback.self)
   value(DisplayCycleDirection.self)
-
-  func sendable<T: Sendable>(_: T.Type) {}
-  sendable((any WindowHitTesting).self)
-  sendable((any WindowSnapshotProviding).self)
-  sendable((any WindowSnapshotResolving).self)
+  value(WindowPlacementRequest.self)
+  value(WindowMoveRequest.self)
 }
 
 @main
 struct WindowManagementConsumer {
   static func main() throws {
     checkPublicConformances()
-    let original = CGRect(x: 20, y: 30, width: 200, height: 120)
-    let area = CGRect(x: 0, y: 20, width: 800, height: 560)
-    let savedDisplay = Data(
-      #"{"displayIdentifier":7,"frame":[[800,600],[-800,-600]],"visibleFrame":[[800,580],[-800,-560]],"isMain":true}"#
-        .utf8)
-    let display = try JSONDecoder().decode(Display.self, from: savedDisplay)
-    try require(display.visibleFrame == area, "The installed display lost its usable bounds")
-    let placement = WindowPlacement.grid(
-      columns: 2, rows: 1, column: 1, row: 0, columnSpan: 1, rowSpan: 1)
-    let expected = CGRect(x: 400, y: 20, width: 400, height: 560)
-    let smallest = CGFloat.leastNonzeroMagnitude
-    let tinyArea = CGRect(x: 0, y: 0, width: 3 * smallest, height: 7 * smallest)
-    let tinyDisplay = Display(frame: tinyArea, visibleFrame: tinyArea, isMain: true)
-    let insetFrame = WindowRequestResolver.placement(
-      .init(placement: .fill, display: .main, inset: 1), windowFrame: .zero, in: [tinyDisplay])
+    let placement = WindowPlacementRequest(
+      placement: .grid(columns: 2, rows: 1, column: 1, row: 0, columnSpan: 1, rowSpan: 1),
+      display: .displayIdentifier(.max), area: .full, inset: 8)
     try require(
-      insetFrame?.origin == CGPoint(x: 2 * smallest, y: 2 * smallest)
-        && insetFrame?.size == CGSize(width: 0, height: 4 * smallest),
-      "The installed inset failed to collapse the shorter dimension")
-    let request = WindowPlacementRequest(placement: placement)
+      WindowRequestCodec.decodePlacement(WindowRequestCodec.encode(placement)) == placement,
+      "The installed codec changed a placement request")
     try require(
-      WindowRequestCodec.decodePlacement(WindowRequestCodec.encode(request)) == request,
-      "The installed request codec changed a typed placement")
-    let mirrored = Display(
-      displayIdentifier: 9, frame: CGRect(x: -0.0, y: -0.0, width: 800, height: 600),
-      visibleFrame: CGRect(x: 0, y: 30, width: 800, height: 550))
-    let pointPlacement = WindowPlacementRequest(
-      placement: placement, display: .point(.init(x: 10, y: 10)))
-    try require(
-      WindowRequestResolver.placement(
-        pointPlacement, windowFrame: original, in: [mirrored, display]) == expected,
-      "The installed resolver did not break a signed-zero display tie by identifier")
+      JSONDecoder().decode(WindowPlacementRequest.self, from: JSONEncoder().encode(placement))
+        == placement,
+      "Codable changed a placement request")
 
-    let savedSnapshot = Data(
-      #"""
-      {"ownerProcessIdentifier":123,"windowIdentifier":42,"ownerBundleIdentifier":"caf\u00e9",
-        "frame":[[220,150],[-200,-120]]}
-      """#.utf8)
-    let snapshot = try JSONDecoder().decode(WindowSnapshot.self, from: savedSnapshot)
+    let movement = WindowMoveRequest(direction: .previous, preservesRelativePosition: false)
     try require(
-      snapshot.frame.origin == original.origin && snapshot.contains(original.origin),
-      "The installed snapshot did not restore its canonical bounds")
-    let filter = WindowSnapshotFilter(
-      includedOwnerApplicationIdentifiers: ["caf\u{00e9}"],
-      includedOwnerProcessIdentifiers: [123, .min], includedWindowIdentifiers: [42, .max])
-    let restored = try WindowSnapshotFilter(jsonData: filter.jsonData)
-    let alternate = WindowSnapshot(
-      ownerProcessIdentifier: snapshot.ownerProcessIdentifier,
-      windowIdentifier: snapshot.windowIdentifier, ownerBundleIdentifier: "cafe\u{0301}",
-      frame: snapshot.frame)
+      WindowRequestCodec.decodeMovement(WindowRequestCodec.encode(movement)) == movement,
+      "The installed codec changed a movement request")
     try require(
-      restored.includes(snapshot) && !restored.includes(alternate),
-      "The installed filter did not preserve the owner identifier's exact UTF-8 bytes")
-    try require(
-      restored.includedOwnerProcessIdentifiers == [123, .min]
-        && restored.includedWindowIdentifiers == [42, .max],
-      "The installed filter narrowed shared numeric identifiers")
+      JSONDecoder().decode(WindowMoveRequest.self, from: JSONEncoder().encode(movement))
+        == movement,
+      "Codable changed a movement request")
+
+    let duplicate = Data(#"{"placement":{"kind":"fill"},"inset":1,"inset":2}"#.utf8)
     do {
-      _ = try WindowSnapshotFilter(jsonData: Data(#"{"unknown":true}"#.utf8))
-      throw AcceptanceFailure(message: "The filter accepted an unknown JSON field")
+      _ = try WindowRequestCodec.decodePlacement(duplicate)
+      throw AcceptanceFailure(message: "The installed codec accepted a duplicate JSON key")
     } catch let error as WindowRequestCodecError {
       try require(
         !error.localizedDescription.isEmpty, "The public decode failure has no diagnostic")
     }
 
-    try require(
-      WindowRequestResolver.placement(request, windowFrame: original, in: [display]) == expected,
-      "The installed resolver lost the planned frame")
-    try require(
-      WindowRequestResolver.placement(request, windowFrame: original, in: []) == nil,
-      "The installed resolver accepted a placement without any display")
     print("Standalone WindowManagement acceptance passed.")
   }
 }

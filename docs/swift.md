@@ -1,111 +1,37 @@
 <a name="swift-window-values-geometry-and-requests"></a>
 
-# Window geometry, filters and requests
+# Swift window requests and JSON codecs
 
-Swift uses Rust geometry, snapshot filtering and request contracts.
-For platform control, see the [macOS Rust and C APIs](swift-macos.md)
-and [Windows behavior](../README.md#windows-behavior).
-
-## Overview
-
-Use `WindowSnapshot` and `WindowSnapshotFilter` for window metadata and filtering.
-`WindowSnapshotProviding`, `WindowSnapshotResolving`, and
-`WindowHitTesting` define the provider boundaries.
-
-`WindowRequestResolver` selects displays and plans placement and movement from
-caller-supplied frames and displays.
-Use `WindowPlacementRequest` and `WindowMoveRequest` to describe placement and movement.
-
-Snapshot filters compile their immutable include/exclude sets in Rust. A value copy
-retains the native selector, and concurrent queries never mutate it. Numeric conditions
-reject windows before an adapter requests application metadata. Point containment
-uses the same Rust geometry, with minimum edges included and maximum edges excluded.
-Numeric filter sets use `Int64` process identifiers and `UInt64` window identifiers.
-Swift callers passing native `pid_t` or `CGWindowID` values to filter initializers
-convert them with `Int64(process)` or `UInt64(window)` when forming the sets.
-Use `WindowSnapshotFilter.init(jsonData:)` for strict original-byte JSON, shared
-defaults and strict field checks. Application IDs are opaque. Rust sorts, deduplicates,
-and matches their exact UTF-8 bytes. Swift takes and returns `[String]` for application IDs,
-preserving distinct spellings through typed construction, `jsonData` and Codable.
-Callers with an existing `Set<String>` can pass `Array(identifiers)` to the initializer.
-Invalid UTF-8 input is rejected. Swift properties and canonical JSON use
-`includedOwnerApplicationIdentifiers` and `excludedOwnerApplicationIdentifiers`.
-Hosts must rename saved `includedOwnerBundleIdentifiers` / `excludedOwnerBundleIdentifiers`
-keys before decoding, preserving their opaque identifier arrays and any unresolved input.
-Legacy keys are rejected without aliases; native identifiers belong to their OS.
-
-## Geometry and display selection
-
-Use one coordinate space for all bounds, frames and points in a calculation.
-`DisplayTarget.containingWindow` selects the display with the greatest positive
-intersection with the normalized window frame. Equal areas prefer center containment,
-then stable display order; zero-width or zero-height windows use center containment.
-This shared rule also determines the source for adjacent-display moves, including
-windows whose centers lie in gaps between displays. Selection uses full display
-bounds, while placement and movement can use visible bounds for the resulting frame.
-Adjacent-display movement keeps the normalized frame when the window is already on
-the only display. A removed display identifier or a window outside all displays follows the
-selected fallback. Request resolvers default to no fallback. The native macOS
-Rust and C placement APIs take an explicit fallback.
-Request construction normalizes nonfinite point coordinates and negative ordered
-indexes to zero. An empty display list produces no frame. Geometry resolution
-operates on the supplied display and window values.
-Display order compares normalized x, y, width, and height, treating signed zeros as the
-same position. Equal frames sort by ascending identifier, with missing identifiers last.
-Equal sort keys retain input order.
-`Display` values use Rust's finite, standardized full and visible frames when
-constructed or restored from saved display metadata.
-Containment and overlap use exact binary coordinates after normalization, and center
-ties use the exact midpoint even when it cannot be represented by a floating-point
-value. Frame normalization and placement output retain their floating-point calculations.
-Placement requests normalize negative and nonfinite insets to zero.
-An inset at or beyond half the shortest dimension collapses that dimension at its rounded
-midpoint and reduces the other dimension by the shortest dimension.
-Grid offsets and extents are fractions of the inset display area. A full span preserves
-the area on that axis, including its smallest representable positive extent.
-
-Create snapshots in tests or host-owned providers without retaining live system objects:
+Use `WindowPlacementRequest` to describe placement and `WindowMoveRequest` to
+describe movement to an adjacent display. Both use the Rust request contract and
+conform to `Codable`, `Hashable` and `Sendable`.
 
 ```swift
-import CoreGraphics
 import WindowManagement
 
-let snapshot = WindowSnapshot(
-  ownerProcessIdentifier: 42,
-  windowIdentifier: 1001,
-  ownerName: "Editor",
-  ownerBundleIdentifier: "com.example.editor",
-  title: "Document",
-  frame: CGRect(x: 120, y: 80, width: 900, height: 640)
+let placement = WindowPlacementRequest(
+  placement: .grid(columns: 2, rows: 1, column: 0, row: 0, columnSpan: 1, rowSpan: 1),
+  display: .main,
+  inset: 8
 )
+let data = try WindowRequestCodec.encode(placement)
+let restored = try WindowRequestCodec.decodePlacement(data)
+
+let movement = WindowMoveRequest(direction: .next)
 ```
 
-Swift snapshots normalize saved and newly assigned frames with Rust.
-`WindowSnapshot.contains` tests the normalized frame and excludes maximum edges.
-The native macOS query uses those bounds and the shared snapshot filter while
-keeping native front-to-back order. It distinguishes an unavailable source
-from an available source with no matching window.
+Placement defaults to the display containing the window, the visible display
+area and zero inset. The JSON key for `display` is `screen`. Request construction
+normalizes negative or nonfinite insets, nonfinite point coordinates and negative
+ordered indexes to zero. Movement preserves relative position by default.
 
-## Requests and JSON
+Use `WindowRequestCodec.decodePlacement(_:)` or `decodeMovement(_:)` for original
+JSON bytes. Rust rejects duplicate keys, unknown fields and explicit nulls and
+encodes normalized requests. Request round trips preserve finite point
+coordinates, including signed zero. A nested `Codable` decoder may already have
+consumed duplicate keys before decoding the request.
 
-`WindowPlacementRequest` and `WindowMoveRequest` share Rust validation and normalization
-with native placers. Normalize direct Rust values before
-serialization; executable geometry always clamps them.
-
-`WindowRequestCodec` sends original bytes to Rust before a language decoder can
-consume duplicate keys. Rust writes normalized request JSON and rejects
-duplicates, unknown fields and explicit nulls. Omitted display, area and inset
-default to containing-window, visible area and zero. The stored placement
-request key is `screen`, projected by Swift and Rust as `display`.
-JSON round trips preserve finite point coordinates exactly, including signed zero.
-Generic nested Codable cannot recover duplicate keys already consumed by its outer decoder.
-
-## Responsibility Boundary
-
-WindowManagement owns window snapshots, query filters, hit-testing protocols and models, placement
-geometry, display selection, and request values.
-Action SDKs consume these request types directly rather than maintaining parallel window enums.
-
-WindowManagement does not request permissions, install event monitors, persist rules,
-run shortcuts, own user interface, collect analytics, transmit data, or store
-window history. Those responsibilities stay in the host app.
+For frame calculations, display selection and snapshot filters, use the
+[portable Rust and C APIs](../README.md#portable-geometry-and-filters). For live
+window queries, hit testing and control, see the [macOS Rust and C APIs](swift-macos.md)
+and [Windows behavior](../README.md#windows-behavior).

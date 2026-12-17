@@ -3,7 +3,7 @@
 Use the [`window-management-macos` Rust crate](../README.md#rust) or the
 [`CWindowManagement` framework](../README.md#c) for live window queries,
 hit testing, and Accessibility operations. The Swift `WindowManagement`
-product provides [window values and synthetic geometry](swift.md).
+product provides [request types and JSON codecs](swift.md).
 
 ## Querying windows
 

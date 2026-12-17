@@ -40,6 +40,27 @@ static void check_canonical_filter(void) {
     window_management_window_filter_destroy(filter);
 }
 
+static void check_filter_identifier_bytes(void) {
+    const uint8_t input[] =
+        "{\"includedOwnerApplicationIdentifiers\":[\"app.\\u00e9\",\"app\\u0000suffix\"]}";
+    const uint8_t composed[] = "app.\xc3\xa9";
+    const uint8_t decomposed[] = "app.e\xcc\x81";
+    const uint8_t with_nul[] = "app\0suffix";
+    WindowManagementJson *json = NULL;
+    WindowManagementWindowFilter *filter =
+        window_management_window_filter_compile(input, sizeof input - 1, &json);
+    assert(filter && window_management_json_view(json).code == 0);
+    window_management_json_destroy(json);
+    assert(window_management_window_filter_includes(filter, 1, 2, composed,
+                                                    sizeof composed - 1) == 1);
+    assert(window_management_window_filter_includes(filter, 1, 2, decomposed,
+                                                    sizeof decomposed - 1) == 0);
+    assert(window_management_window_filter_includes(filter, 1, 2, with_nul,
+                                                    sizeof with_nul - 1) == 1);
+    assert(window_management_window_filter_includes(filter, 1, 2, with_nul, 3) == 0);
+    window_management_window_filter_destroy(filter);
+}
+
 static uint32_t record_capture_callback(const void *context) {
     ++*(unsigned *)context;
     return 0;
@@ -122,6 +143,7 @@ static void check_value_projection(void) {
 
 int main(void) {
     check_canonical_filter();
+    check_filter_identifier_bytes();
     check_captured_window_placement();
     check_focused_window_requests();
     check_value_projection();
@@ -191,6 +213,10 @@ int main(void) {
     assert(window_management_window_filter_includes(filter, 0, 0, NULL, 0) == 2);
     window_management_json_destroy(filter_json_owner);
     window_management_window_filter_destroy(NULL);
+    const WindowManagementRect normalized_rect =
+        window_management_rect_normalize((WindowManagementRect){60, NAN, -20, INFINITY});
+    assert(normalized_rect.x == 40 && normalized_rect.y == 0 && normalized_rect.width == 20 &&
+           normalized_rect.height == 0);
     assert(window_management_rect_contains((WindowManagementRect){0, 0, 10, 10}, 0, 0) == 1);
     assert(window_management_rect_contains((WindowManagementRect){0, 0, 10, 10}, 10, 0) == 0);
     assert(window_management_abi_version() == WINDOW_MANAGEMENT_ABI_VERSION);
@@ -303,6 +329,19 @@ int main(void) {
     frame = window_management_placement_resolve(tiny_fill, area, &tiny_display, 1, 0);
     assert(frame.code == 0 && frame.frame.x == 0 && frame.frame.y == 0 &&
            frame.frame.width == tiny_area.width && frame.frame.height == tiny_area.height);
+    const WindowManagementDisplay tiny_grid_display = {
+        .frame = {0, 0, 2 * smallest, 2 * smallest},
+        .visible_frame = {0, 0, smallest, smallest},
+        .is_main = 1,
+    };
+    const WindowManagementPlacementRequest tiny_grid = {
+        .placement = {.kind = 1, .columns = 8, .rows = 8, .column = 4, .row = 4,
+                      .column_span = 4, .row_span = 4},
+        .area = 1,
+    };
+    frame = window_management_placement_resolve(tiny_grid, area, &tiny_grid_display, 1, 0);
+    assert(frame.code == 0 && frame.frame.x == smallest && frame.frame.y == smallest &&
+           frame.frame.width == smallest && frame.frame.height == smallest);
     WindowManagementDisplay precision_displays[] = {
         {.frame = {0, 0, 100, 100}, .visible_frame = {0, 0, 100, 100}},
         {.frame = {200, 0, 100, 100}, .visible_frame = {200, 0, 100, 100}},

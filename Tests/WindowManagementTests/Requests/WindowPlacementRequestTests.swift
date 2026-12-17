@@ -82,6 +82,39 @@ final class WindowPlacementRequestTests: XCTestCase {
     XCTAssertEqual(WindowPlacementRequest(placement: .fill, inset: .nan).inset, 0)
   }
 
+  func testStrictByteCodecPreservesNativeIdentifierWidth() throws {
+    let request = WindowPlacementRequest(placement: .fill, display: .displayIdentifier(.max))
+
+    XCTAssertEqual(
+      try WindowRequestCodec.decodePlacement(WindowRequestCodec.encode(request)), request)
+  }
+
+  func testStrictByteCodecRejectsDuplicateKeys() {
+    let duplicate = Data(#"{"placement":{"kind":"fill"},"inset":1,"inset":2}"#.utf8)
+
+    XCTAssertThrowsError(try WindowRequestCodec.decodePlacement(duplicate)) { error in
+      XCTAssertNotNil(error as? WindowRequestCodecError)
+    }
+  }
+
+  func testRawAndNestedRequestCodecsPreserveExactFloatingPointCoordinates() throws {
+    let original = Data(
+      #"{"placement":{"kind":"fill"},"screen":{"kind":"point","x":-0.0,"y":5e-324}}"#.utf8)
+    let strict = try WindowRequestCodec.decodePlacement(original)
+    let nested = try JSONDecoder().decode(WindowPlacementRequest.self, from: original)
+    for request in [strict, nested] {
+      guard case .point(let value) = request.display else { return XCTFail("Expected point") }
+      XCTAssertEqual(Double(value.x).bitPattern, (-0.0).bitPattern)
+      XCTAssertEqual(Double(value.y).bitPattern, Double.leastNonzeroMagnitude.bitPattern)
+      for encoded in try [WindowRequestCodec.encode(request), JSONEncoder().encode(request)] {
+        guard case .point(let roundTrip) = try WindowRequestCodec.decodePlacement(encoded).display
+        else { return XCTFail("Expected round-trip point") }
+        XCTAssertEqual(Double(roundTrip.x).bitPattern, Double(value.x).bitPattern)
+        XCTAssertEqual(Double(roundTrip.y).bitPattern, Double(value.y).bitPattern)
+      }
+    }
+  }
+
   func testRoundTripsCodable() throws {
     let requests = [
       WindowPlacementRequest(placement: .fill),

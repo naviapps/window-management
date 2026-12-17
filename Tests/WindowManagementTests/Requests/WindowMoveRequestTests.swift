@@ -20,6 +20,7 @@ final class WindowMoveRequestTests: XCTestCase {
     XCTAssertEqual(request.direction, .next)
     XCTAssertTrue(request.preservesRelativePosition)
     XCTAssertTrue(WindowMoveRequest(direction: .next).preservesRelativePosition)
+    XCTAssertEqual(try WindowRequestCodec.decodeMovement(data), request)
   }
 
   func testNestedDecodingKeepsThePathAndNativeError() {
