@@ -1,14 +1,14 @@
 # WindowManagement
 
-Window geometry, display selection and native window management with Rust and C
-APIs. Hosts own permission onboarding, product policy, persistence and UI.
+Window geometry, display selection and native window management with Rust APIs.
+Hosts own permission onboarding, product policy, persistence and UI.
 
 ## Documentation
 
-- [Portable geometry and filters](#portable-geometry-and-filters) for Rust and C.
-- [Native macOS queries, hit testing, placement and Accessibility](docs/macos.md) for Rust and C.
+- [Portable geometry and filters](#portable-geometry-and-filters).
+- [Native macOS queries, hit testing, placement and Accessibility](docs/macos.md).
 - [Windows behavior](#windows-behavior).
-- [Development](#development) covers setup, checks, native artifacts and owned fixtures.
+- [Development](#development) covers setup, checks and owned fixtures.
 
 ## Installation
 
@@ -59,67 +59,8 @@ declares Rust 1.85. The installed consumer gate uses the toolchain in
 `rust-toolchain.toml` and does not establish build or runtime support at the
 declared minimum.
 
-### C
-
-Check `WINDOW_MANAGEMENT_ABI_VERSION` and use headers and native libraries
-from the same SDK build.
-ABI 18 provides the macOS C interface. Use the Rust
-`window-management-windows` crate for native Windows queries and control.
-`window_management_placement_resolve` handles display selection and placement.
-Use `window_management_movement_plan` for adjacent-display movement.
-The Rust geometry API provides standalone display queries.
-`window_management_placement_request_normalize` returns a normalized request
-for storage or reuse. For a supplied area, pass it as a single main display to
-the placement resolver. Placement requests normalize nonfinite insets to zero.
-Use a finite inset at or beyond half the shortest dimension to collapse it.
-Movement returns a frame and indicates whether it requires a write.
-`window_management_macos_copy_default_window_list` uses the system list matching
-the selection. `window_management_macos_copy_window_list` accepts explicit Core
-Graphics list options and a relative window ID. Both select visible windows, point
-hits, or an exact window. A successful result holds a count and, for a nonempty list,
-an owned snapshot handle. Use `window_management_macos_window_snapshot_at` to
-read the PID, window ID, normalized frame and optional UTF-8 metadata by index.
-Copy any text you need before freeing the handle with
-`window_management_macos_window_snapshots_destroy`.
-
-On the macOS main thread, use `window_management_macos_place_focused_window`
-and `window_management_macos_move_focused_window` for placement and
-adjacent-display movement. Use `window_management_macos_perform_focused_window_command`
-with `WINDOW_MANAGEMENT_MACOS_FOCUSED_WINDOW_CLOSE`,
-`WINDOW_MANAGEMENT_MACOS_FOCUSED_WINDOW_MINIMIZE`, or
-`WINDOW_MANAGEMENT_MACOS_FOCUSED_WINDOW_TOGGLE_FULL_SCREEN`.
-The generated header documents the status codes and thread requirements.
-
-`window_management_macos_capture_window` finds an Accessibility window at the
-given point. Its callbacks run synchronously. A hit returns a retained
-`AXUIElement` and its owner PID. Release the element with `CFRelease`. A miss
-returns a null element and zero PID.
-
-`window_management_macos_place_window` applies a typed placement request to an
-existing `AXUIElement`. Call it on the main thread and retain the element through
-the call.
-Use `window_management_macos_captured_window_frame` to read the supplied element's
-frame on the caller's thread. It uses the element's current messaging timeout.
-
-Compile a snapshot filter with `window_management_window_filter_compile`.
-The separate JSON result contains the canonical filter or a diagnostic.
-Destroy the JSON result after copying its bytes. Use
-`window_management_window_filter_includes` to query the compiled filter until its
-own destruction.
-
-Use `window_management_value_project` to read typed request fields and
-`window_management_value_json` for canonical JSON.
-
-A macOS C client installs `CWindowManagement.framework` from the universal
-macOS 26 slice of `Artifacts/CWindowManagement.xcframework`, preserving its
-headers, resources, symlinks and notices. Include
-`<CWindowManagement/window_management.h>` and link `-framework CWindowManagement`,
-with `-F` and a runtime search path pointing to the installed framework's parent.
-This client can build with only the bundled headers and framework.
-
-C query views borrow their owner. Bindings copy foreign strings and arrays before
-release. Buffers must remain readable/writable for declared sizes; null/count/alignment
-checks cannot establish arbitrary pointer validity.
+See the [historical C ABI setup](https://github.com/naviapps/window-management/blob/818ff36508f3af8f2e96ba8cc750849e86cc78e8/README.md#c)
+for an earlier published revision.
 
 ## Platform contracts
 
@@ -129,8 +70,8 @@ save its data. Close and state requests can finish later.
 
 ### Portable geometry and filters
 
-Use Rust's [`PlacementRequest` and `MoveRequest`](crates/core/src/requests.rs)
-or the [C planning functions](#c) to calculate frames from supplied geometry.
+Use [`PlacementRequest` and `MoveRequest`](crates/core/src/requests.rs) to
+calculate frames from supplied geometry.
 Use one coordinate space for all bounds, frames and points. Display selection
 uses normalized full bounds, and placement and movement can use visible bounds.
 Containing-window selection takes the greatest positive overlap. Ties prefer
@@ -145,8 +86,7 @@ preserves relative position by default. The request codecs reject duplicate keys
 unknown fields and explicit nulls. Round trips preserve finite point coordinates,
 including signed zero.
 
-Use Rust's [`SnapshotFilter`](crates/core/src/snapshots.rs) or the [C compiled
-filter](#c) for snapshot selection. Filters treat application identifiers as
+Use [`SnapshotFilter`](crates/core/src/snapshots.rs) for snapshot selection. Filters treat application identifiers as
 opaque UTF-8 and match them byte for byte. Numeric conditions can reject a
 candidate before the host resolves its application identifier. The JSON keys
 are `includedOwnerApplicationIdentifiers` and `excludedOwnerApplicationIdentifiers`.
@@ -201,14 +141,18 @@ or replacement-window fallback. macOS command details belong to the
 
 ## Repository layout
 
-`crates/` owns Rust, Windows resources and the C ABI. The independent Rust client
-lives in `fixtures/consumers/rust/`. The owned Windows desktop fixture lives in
-`fixtures/acceptance/windows/`.
-The `[native]` section of [`sdk-tooling.toml`](sdk-tooling.toml)
-selects the framework in `Artifacts/`.
-`ThirdParty/` retains separately sourced upstream notices. The pinned SDK Tooling
-package supplies Rust release notices and their provenance.
-Distribution and acceptance drivers are in `distribution/`.
+`crates/core/` owns the portable geometry, selection and request codecs.
+`crates/macos/` and `crates/windows/` own the native adapters. The installed Rust
+client lives in `fixtures/consumers/rust/`. The owned platform fixtures live in
+`crates/macos/examples/` and `fixtures/acceptance/windows/`.
+
+`ThirdParty/` retains separately sourced upstream notices for the objc2
+dependencies whose Cargo archives omit their license text. The retained
+`LICENSE.md` is identical across the crate commits recorded in the
+[upstream notice index](ThirdParty/registry-upstream-notices.json). The selected
+packages are used under their MIT option. The retained
+[MIT text](ThirdParty/RegistryUpstream/objc2-upstream/LICENSE-MIT.txt) comes
+from the upstream commit that added the license bodies.
 
 ## Development
 
@@ -218,15 +162,13 @@ For Rust changes, use the [pinned Rust toolchain](rust-toolchain.toml), run
 `cargo fetch --locked` once, and run `mise run --skip-tools check-source` for
 formatting, Clippy and workspace tests.
 
-For the full check, use Xcode on macOS 26 or later and mise 2026.10.15 or later.
-Review [`mise.toml`](mise.toml) and
-[`rust-toolchain.toml`](rust-toolchain.toml) for developer tools. The SDK Tooling
-revision and native distribution inputs are declared in [`sdk-tooling.toml`](sdk-tooling.toml).
+For the full macOS check, use Xcode on macOS 26 or later and mise 2026.10.15 or later.
+Developer tools are selected in [`mise.toml`](mise.toml) and
+[`rust-toolchain.toml`](rust-toolchain.toml).
 
 ```sh
 mise trust mise.toml
 mise install
-mise exec -- rustup target add aarch64-apple-darwin x86_64-apple-darwin
 mise exec -- cargo fetch --locked
 mise run check
 ```
@@ -236,75 +178,39 @@ to keep the pinned tools available in temporary clients.
 
 | Task                 | SDK coverage                                                          |
 | -------------------- | --------------------------------------------------------------------- |
-| `check`              | Rust source and C binding checks                                      |
-| `check-distribution` | Framework, distribution fixtures and installed Rust and C clients     |
+| `check`              | Rust source checks and shared linting                                 |
 | `check-source`       | Rust formatting, Clippy and workspace tests with `--locked --offline` |
-| `check-bindings`     | Shared lint, generated C header validation and the C ABI fixture      |
-| `prepare-native`     | Verify the universal macOS framework and rebuild it if needed         |
+| `check-quality`      | Shared source formatting, dependency and workflow checks              |
+| `check-distribution` | Installed Rust consumer on macOS                                      |
 
-Use `mise run sdk-tooling -- quality check` to lint owned source and `quality format`
-with the same task to format it. After `mise run prepare-native`, use
-`mise run sdk-tooling -- check-binding c` to run only the C ABI fixture.
-The Rust integration suite covers geometry, display selection and the JSON contracts
-for placement and movement requests. Binding and installed-consumer fixtures also check
-coordinate marshalling, typed results, raw-byte projection, native ownership and the
-public entry points.
+Use `mise run sdk-tooling -- quality format` to format source and documentation.
+The Rust tests cover geometry, display selection, JSON request contracts and
+Core Graphics snapshot projection.
 
 ### Distribution verification
 
 The `[distribution]` section of [`sdk-tooling.toml`](sdk-tooling.toml) selects this SDK's
-macOS and Windows x64 checks. From a clean, committed checkout on macOS:
+macOS and Windows x64 checks. From a clean, committed checkout on macOS, run
+`mise run check-distribution`. The installed Rust client uses a local Git mirror
+and fetches registry dependencies into a fresh cache before locked offline checks.
+It exercises placement, display selection and macOS window query entry points.
 
-```sh
-mise run check-distribution
-```
+Run only the installed client with
+`mise run sdk-tooling -- rust-c-consumers --language rust`. For a shallow checkout,
+pass a complete repository or bundle with `--git-source <path>`. To retain
+results, pass an unused `--evidence` path outside the checkout.
 
 After the intended commit is on GitHub's `main`, run the hosted macOS and
-Windows distribution checks from a checkout of that commit:
+Windows distribution checks from a checkout of that commit.
 
 ```sh
 gh workflow run check-sdk-distribution.yml -R naviapps/sdk-tooling \
   -f sdk=window-management -f "revision=$(git rev-parse HEAD)"
 ```
 
-### Consumers and artifacts
-
-The installed-client check requires a clean committed checkout, pinned Rust and
-Xcode on macOS. Run `mise run sdk-tooling -- rust-c-consumers` after
-`mise run prepare-native` to run it separately. The Rust client uses a local Git
-mirror and fetches registry dependencies into a fresh cache before locked offline
-checks. The C client runs the same ABI fixture as `check-binding c` against the
-copied framework and its public header.
-Both clients test synthetic placement and missing-display fallback.
-For shallow checkouts, pass a complete repository/bundle with
-`mise run sdk-tooling -- rust-c-consumers --git-source <path>`; retain results
-with an unused `--evidence` path outside the checkout. This does not test remote
-credentials or a framework rebuild.
-
-`Artifacts/CWindowManagement.xcframework` and `Artifacts/native-build.json` are local
-build outputs. Run `mise run prepare-native` to verify the local framework or rebuild it
-when required. The build generates the C header and module map under `crates/ffi/` and
-bundles them in the XCFramework. Git ignores the local copies. To generate only
-these files, run `mise run sdk-tooling -- c-headers generate`. Use
-`mise run sdk-tooling -- xcframework --verify` to verify the bundled declarations
-and framework receipt. Test-only Rust edits do not invalidate them.
-The receipt records the native build policy and its inputs.
-SDK Tooling reads original license files from the Cargo archives verified against
-`Cargo.lock` and verifies the Rust library copyright HTML from the pinned
-compiler. It combines those files with its Rust release notices and the retained
-upstream notices in
-`Resources/ThirdPartyNotices.txt`.
-The selected objc2 release archives omit their license text. The retained
-`LICENSE.md` is identical across the crate commits recorded in the
-[upstream notice index](ThirdParty/registry-upstream-notices.json).
-All selected packages are used under their MIT option. The
-retained [MIT text](https://github.com/madsmtm/objc2/blob/ee9a7ada2131f5944b8750428e265c15632f2a19/LICENSE-MIT.txt)
-comes from the upstream commit that added the license bodies.
-
 ### Owned platform acceptance
 
-GitHub Actions runs Rust source and C binding checks on macOS 27 and Rust tests
-on Windows x64.
+GitHub Actions runs Rust source checks on macOS 27 and Rust tests on Windows x64.
 In an owned ephemeral VM, the Rust window-list fixture verifies fixture-owned
 windows, ordering, transparent overlap and fresh reads after closure. Set
 `VM_RUNNER_OWNED_VM=1` in the owned verification profile. VM Runner supplies
@@ -337,8 +243,8 @@ acceptance receipt with executable hashes and the desktop report.
 
 The [selection benchmark](crates/core/examples/selection_benchmark.rs) runs with
 `mise exec -- cargo run -p window-management --example selection_benchmark --release --locked --offline`.
-It measures Rust selection across ten displays/ten spanning positions, excluding FFI
-and OS calls. Record source, machine, toolchain and timings per result.
+It measures display selection across ten displays and ten spanning positions using
+synthetic geometry. Record source, machine, toolchain and timings per result.
 
 ## License
 

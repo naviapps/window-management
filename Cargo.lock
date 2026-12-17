@@ -229,16 +229,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "window-management-ffi"
-version = "0.1.0"
-dependencies = [
- "objc2-core-foundation",
- "serde_json",
- "window-management",
- "window-management-macos",
-]
-
-[[package]]
 name = "window-management-macos"
 version = "0.1.0"
 dependencies = [

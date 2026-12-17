@@ -13,9 +13,5 @@ xcuserdata/
 *.log
 
 /target/
-/.native-build/
-/Artifacts/
-/crates/ffi/include/window_management.h
-/crates/ffi/module.modulemap
 
 __pycache__/

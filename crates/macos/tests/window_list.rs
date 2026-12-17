@@ -4,7 +4,8 @@ use objc2_core_foundation::{
     CFArray, CFBoolean, CFDictionary, CFMutableDictionary, CFNumber, CFRetained, CFString, CFType,
 };
 use objc2_core_graphics::{
-    kCGWindowAlpha, kCGWindowBounds, kCGWindowLayer, kCGWindowNumber, kCGWindowOwnerPID,
+    kCGWindowAlpha, kCGWindowBounds, kCGWindowLayer, kCGWindowName, kCGWindowNumber,
+    kCGWindowOwnerName, kCGWindowOwnerPID,
 };
 use std::cell::RefCell;
 use window_management::{Rect, SnapshotFilter};
@@ -195,4 +196,35 @@ fn exact_and_topmost_queries_stop_resolving_owners_at_the_match() {
         assert_eq!(snapshots[0].owner_process_identifier, expected);
         assert_eq!(*owners.borrow(), [expected]);
     }
+}
+
+#[test]
+fn snapshots_own_exact_utf8_and_distinguish_empty_and_absent_metadata() {
+    let owner = "窓 Café";
+    let title = "編集\0e\u{301} 👩🏽‍💻";
+    let identifier = "app.編輯.e\u{301}";
+    let rows = [window(456, 123, 0, FRAME), window(321, 789, 0, FRAME)];
+    unsafe {
+        rows[0].set(kCGWindowOwnerName, &CFString::from_str(owner));
+        rows[0].set(kCGWindowName, &CFString::from_str(title));
+        rows[1].set(kCGWindowOwnerName, &CFString::from_str(""));
+    }
+    let filter = SnapshotFilter::default();
+    let snapshots = project(
+        Query::new(Selection::All, &filter),
+        &rows,
+        |pid| (pid == 123).then(|| identifier.to_owned()),
+        |_, _| panic!("an unpositioned query must not transform a point"),
+    );
+    drop(rows);
+    assert_eq!(snapshots.len(), 2);
+    assert_eq!(snapshots[0].owner_name.as_deref(), Some(owner));
+    assert_eq!(snapshots[0].title.as_deref(), Some(title));
+    assert_eq!(
+        snapshots[0].owner_bundle_identifier.as_deref(),
+        Some(identifier)
+    );
+    assert_eq!(snapshots[1].owner_name.as_deref(), Some(""));
+    assert_eq!(snapshots[1].title, None);
+    assert_eq!(snapshots[1].owner_bundle_identifier, None);
 }

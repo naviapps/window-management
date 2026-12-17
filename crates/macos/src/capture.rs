@@ -201,6 +201,18 @@ mod tests {
     }
 
     #[test]
+    fn nonfinite_capture_point_returns_before_invoking_callbacks() {
+        let result = capture_accessibility_window(
+            (f64::NAN, POINT.1),
+            0,
+            TIMEOUT,
+            || panic!("invalid input must not call the continuation"),
+            |_| panic!("invalid input must not query an owner"),
+        );
+        assert!(result.is_none());
+    }
+
+    #[test]
     fn captures_a_direct_or_enclosing_window_only_for_an_accepted_owner() {
         let direct = Element::new(Role::Window, 17);
         let child = Element::child_of(Element::new(Role::Window, 17));
