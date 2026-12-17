@@ -1,5 +1,5 @@
 [tooling]
-revision = "972220c3880223ef2fe567b0f16d7eae217788ac"
+revision = "20ff9172878a030676cf2e8569265aecf2df32bb"
 
 [[native.artifacts]]
 id = "sdk"
@@ -18,18 +18,24 @@ c_fixture = "crates/ffi/tests/c/abi.c"
 [checks.bindings]
 abi_fixture = "crates/ffi/tests/c/abi.c"
 
+[checks.windows_rust]
+name = "window-management-windows"
+check = ["-p", "window-management", "-p", "window-management-windows"]
+build = ["-p", "window-management-windows", "--examples"]
+controller = "debug/examples/window-acceptance-controller.exe"
+target = "debug/examples/window-acceptance-target.exe"
+desktop_report = true
+
 [distribution.macos]
 commands = [
   ["rustup", "target", "add", "aarch64-apple-darwin", "x86_64-apple-darwin"],
   ["cargo", "fetch", "--locked"],
   ["sdk-tooling", "xcframework", "--ensure"],
-  ["python", "-m", "unittest", "discover", "-s", "distribution/tests", "-v"],
   ["sdk-tooling", "rust-c-consumers"],
 ]
 
 [distribution.windows]
 commands = [
   ["rustup", "install", "--no-self-update"],
-  ["python", "-m", "unittest", "discover", "-s", "distribution/tests"],
-  ["python", "-m", "distribution.verify_windows", "--desktop"],
+  ["sdk-tooling", "windows-rust", "--desktop"],
 ]

@@ -322,11 +322,11 @@ On an owned Windows 11 worker, use native Python, Rust and MSVC with the
 from `mise.toml`. For ARM64, follow the
 [Windows on Arm setup](https://github.com/naviapps/sdk-tooling#windows-on-arm).
 
-Run the Windows gate through the SDK driver. Set `VM_RUNNER_ARTIFACTS_DIR` to a
+Run the Windows gate through SDK Tooling. Set `VM_RUNNER_ARTIFACTS_DIR` to a
 fresh absolute path outside the checkout when retaining results.
 
 ```powershell
-mise run sdk-tooling -- python -m distribution.verify_windows
+mise run --skip-tools sdk-tooling -- windows-rust
 ```
 
 The Windows x64 gate runs Rust tests and verifies the architecture of both
