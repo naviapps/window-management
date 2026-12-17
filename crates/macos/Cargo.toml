@@ -43,3 +43,13 @@ objc2-core-graphics = { version = "=0.3.2", default-features = false, features =
   "CGWindow",
 ] }
 window-management = { path = "../core" }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = [
+  "NSApplication",
+  "NSResponder",
+  "NSWindow",
+  "objc2-core-foundation",
+] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["NSRunLoop"] }
+serde_json.workspace = true

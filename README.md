@@ -343,12 +343,17 @@ comes from the upstream commit that added the license bodies.
 GitHub Actions runs the same strict Swift tests and standalone Swift consumer
 against the locally built framework on macOS 26 and 27. The public Windows x64 job
 runs Rust tests.
-In an owned ephemeral VM, `OwnedWindowListRuntimeTests` covers fixture-owned windows,
-ordering, transparent-front-window hits and reads after closure. With
-`WINDOW_MANAGEMENT_RUN_OWNED_CG_TESTS=1`, `VM_RUNNER_OWNED_VM=1` and controller source
-commit/fingerprint variables retained, run
-`mise exec -- swift test --filter OwnedWindowListRuntimeTests`. The fixture records
-whether WindowServer lists the transparent window and changes no permissions/settings.
+In an owned ephemeral VM, the Rust window-list fixture verifies fixture-owned
+windows, ordering, transparent overlap and fresh reads after closure. Set
+`VM_RUNNER_OWNED_VM=1` in the owned verification profile. VM Runner supplies
+`VM_RUNNER_SOURCE_COMMIT` and `VM_RUNNER_SOURCE_FINGERPRINT`.
+
+```sh
+WINDOW_MANAGEMENT_RUN_OWNED_CG_TESTS=1 mise exec -- cargo run --locked \
+  -p window-management-macos --example owned_window_list
+```
+
+The fixture records whether WindowServer lists the transparent window.
 
 On an owned Windows 11 worker, use native Python, Rust and MSVC with the
 `x86_64-pc-windows-msvc` Rust target and libraries. Install uv
