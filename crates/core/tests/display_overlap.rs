@@ -449,6 +449,24 @@ fn overflowing_origin_distances_remain_disjoint() {
 }
 
 #[test]
+fn rounded_overflow_midpoint_keeps_half_open_edges() {
+    let half_ulp = (f64::MAX - f64::MAX.next_down()) / 2.0;
+    for transpose in [false, true] {
+        let far = display(
+            orient(rect(f64::MAX, 0.0, f64::from_bits(1), 1.0), transpose),
+            1,
+        );
+        for (origin, expected) in [(half_ulp, None), (3.0 * half_ulp, Some(0))] {
+            let window = orient(rect(origin, 0.0, f64::MAX, 1.0), transpose);
+            assert_eq!(
+                select_display(&[far], DisplayQuery::ContainingWindow(window), false),
+                expected
+            );
+        }
+    }
+}
+
+#[test]
 fn degenerate_windows_keep_point_semantics_and_empty_displays_do_not_overlap() {
     let empty = display(rect(-100.0, 0.0, 0.0, 100.0), 1);
     let right = display(rect(0.0, -100.0, 100.0, 200.0), 2);

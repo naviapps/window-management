@@ -28,22 +28,27 @@ pub enum DisplayQuery {
 }
 
 fn containing_window(displays: &[Display], window: Rect) -> Option<usize> {
-    let window = ExactRect::new(window);
-    if window.is_empty() {
-        let center = window.floored_center();
+    let window = window.normalized();
+    if window.width == 0.0 || window.height == 0.0 {
+        let center = ExactRect::from_normalized(window).floored_center();
         return first_matching(displays, |d| {
-            ExactRect::new(d.frame).contains_point(&center)
+            ExactRect::from_normalized(d.frame.normalized()).contains_point(&center)
         });
     }
+    let exact_window = &LazyCell::new(|| ExactRect::from_normalized(window));
     // Center containment matters only for equal positive areas. Compute the
     // center once and defer each display's containment check to such a tie.
-    let center = &LazyCell::new(|| window.floored_center());
+    let center = &LazyCell::new(|| exact_window.floored_center());
     displays
         .iter()
         .enumerate()
         .filter_map(|(index, display)| {
-            let frame = ExactRect::new(display.frame);
-            let area = window.overlap_area(&frame)?;
+            let frame = display.frame.normalized();
+            if !window.overlaps_normalized(frame) {
+                return None;
+            }
+            let frame = ExactRect::from_normalized(frame);
+            let area = exact_window.overlap_area(&frame)?;
             let contains_center = LazyCell::new(move || frame.contains_point(center));
             Some((index, area, contains_center))
         })

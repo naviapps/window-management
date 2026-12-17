@@ -48,8 +48,18 @@ impl Rect {
         if !x.is_finite() || !y.is_finite() {
             return false;
         }
-        let rect = self.normalized();
-        contains_axis(rect.x, rect.width, x) && contains_axis(rect.y, rect.height, y)
+        self.normalized().contains_normalized(x, y)
+    }
+
+    pub(crate) fn overlaps_normalized(self, other: Self) -> bool {
+        // Positive overlap puts the common lower corner inside both half-open rectangles.
+        let x = self.x.max(other.x);
+        let y = self.y.max(other.y);
+        self.contains_normalized(x, y) && other.contains_normalized(x, y)
+    }
+
+    fn contains_normalized(self, x: f64, y: f64) -> bool {
+        contains_axis(self.x, self.width, x) && contains_axis(self.y, self.height, y)
     }
 }
 

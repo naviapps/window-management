@@ -26,8 +26,7 @@ pub(crate) struct ExactRect {
 }
 
 impl ExactRect {
-    pub(crate) fn new(rect: Rect) -> Self {
-        let rect = rect.normalized();
+    pub(crate) fn from_normalized(rect: Rect) -> Self {
         let x = coordinate(rect.x);
         let y = coordinate(rect.y);
         Self {
@@ -36,10 +35,6 @@ impl ExactRect {
             x,
             y,
         }
-    }
-
-    pub(crate) fn is_empty(&self) -> bool {
-        self.x == self.max_x || self.y == self.max_y
     }
 
     pub(crate) fn floored_center(&self) -> (BigInt, BigInt) {
