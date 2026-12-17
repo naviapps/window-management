@@ -26,3 +26,10 @@ objc2-core-foundation = { version = "=0.3.2", default-features = false, features
   "std",
   "CFString",
 ] }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+objc2-core-foundation = { version = "=0.3.2", default-features = false, features = [
+  "CFArray",
+  "CFDictionary",
+  "CFNumber",
+] }

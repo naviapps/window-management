@@ -299,3 +299,127 @@ pub unsafe extern "C" fn window_management_macos_window_snapshots_destroy(
         drop(unsafe { Box::from_raw(snapshots) });
     }
 }
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+    use objc2_core_foundation::{
+        CFArray, CFDictionary, CFMutableDictionary, CFNumber, CFRetained, CFString, CFType, Type,
+    };
+    use std::mem::MaybeUninit;
+
+    fn window(
+        id: i32,
+        pid: i32,
+        owner: &str,
+        title: Option<&str>,
+    ) -> CFRetained<CFMutableDictionary<CFString, CFType>> {
+        let keys = ["X", "Y", "Width", "Height"].map(CFString::from_static_str);
+        let values = [0, 0, 100, 100].map(CFNumber::new_i32);
+        let bounds = CFDictionary::from_slices(
+            &keys.each_ref().map(|key| &**key),
+            &values.each_ref().map(|value| &**value),
+        );
+        let window = CFMutableDictionary::<CFString, CFType>::with_capacity(6);
+        window.set(&CFString::from_static_str("kCGWindowBounds"), &bounds);
+        window.set(
+            &CFString::from_static_str("kCGWindowLayer"),
+            &CFNumber::new_i32(0),
+        );
+        window.set(
+            &CFString::from_static_str("kCGWindowNumber"),
+            &CFNumber::new_i32(id),
+        );
+        window.set(
+            &CFString::from_static_str("kCGWindowOwnerPID"),
+            &CFNumber::new_i32(pid),
+        );
+        window.set(
+            &CFString::from_static_str("kCGWindowOwnerName"),
+            &CFString::from_str(owner),
+        );
+        if let Some(title) = title {
+            window.set(
+                &CFString::from_static_str("kCGWindowName"),
+                &CFString::from_str(title),
+            );
+        }
+        window
+    }
+
+    unsafe extern "C" fn owner_identifier(context: *const c_void, pid: i32) -> *const c_void {
+        if pid != 123 {
+            return ptr::null();
+        }
+        let identifier = unsafe { &*context.cast::<CFString>() };
+        CFRetained::into_raw(identifier.retain()).as_ptr().cast()
+    }
+
+    #[test]
+    fn snapshot_views_preserve_exact_utf8_and_distinguish_absent_text() {
+        let owner = "窓 Café";
+        let title = "編集\0e\u{301} 👩🏽‍💻";
+        let identifier = "app.編輯.e\u{301}";
+        let source = CFArray::from_objects(&[
+            &*window(456, 123, owner, Some(title)),
+            &*window(321, 789, "", None),
+        ]);
+        let bundle = CFString::from_str(identifier);
+        let result = unsafe {
+            window_management_macos_copy_default_window_list(
+                MacOSWindowSelection {
+                    selection: 0,
+                    target_window_identifier: 0,
+                    x: 0.0,
+                    y: 0.0,
+                },
+                ptr::null(),
+                &0,
+                1,
+                CFRetained::as_ptr(&source).as_ptr().cast(),
+                CFRetained::as_ptr(&bundle).as_ptr().cast(),
+                Some(owner_identifier),
+                None,
+            )
+        };
+        drop(source);
+        drop(bundle);
+        assert!(matches!(result.status, MacOSWindowListStatus::Success));
+        assert_eq!(result.count, 2);
+        assert!(!result.snapshots.is_null());
+
+        let metadata = [0, 1].map(|index| {
+            let mut view = MaybeUninit::uninit();
+            assert_eq!(
+                unsafe {
+                    window_management_macos_window_snapshot_at(
+                        result.snapshots,
+                        index,
+                        view.as_mut_ptr(),
+                    )
+                },
+                1
+            );
+            let view = unsafe { view.assume_init() };
+            [view.owner_name, view.title, view.owner_bundle_identifier].map(|text| {
+                if text.data.is_null() {
+                    assert_eq!(text.length, 0);
+                    return None;
+                }
+                Some(unsafe { std::slice::from_raw_parts(text.data, text.length) }.to_vec())
+            })
+        });
+        unsafe { window_management_macos_window_snapshots_destroy(result.snapshots) };
+        assert_eq!(
+            metadata,
+            [
+                [
+                    Some(owner.as_bytes().to_vec()),
+                    Some(title.as_bytes().to_vec()),
+                    Some(identifier.as_bytes().to_vec())
+                ],
+                [Some(Vec::new()), None, None],
+            ]
+        );
+    }
+}

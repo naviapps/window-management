@@ -1,50 +1,16 @@
 # WindowManagement
 
-Rust-backed window geometry, display selection and native window management.
-Swift exposes typed window requests and the shared JSON codecs. Hosts own
-permission onboarding, product policy, persistence and UI.
+Window geometry, display selection and native window management with Rust and C
+APIs. Hosts own permission onboarding, product policy, persistence and UI.
 
 ## Documentation
 
-- [Requests and JSON codecs](docs/swift.md) for Swift.
 - [Portable geometry and filters](#portable-geometry-and-filters) for Rust and C.
-- [Native macOS queries, hit testing, placement and Accessibility](docs/swift-macos.md) for Rust and C.
+- [Native macOS queries, hit testing, placement and Accessibility](docs/macos.md) for Rust and C.
 - [Windows behavior](#windows-behavior).
 - [Development](#development) covers setup, checks, native artifacts and owned fixtures.
 
 ## Installation
-
-### Swift
-
-Check out the desired SDK revision and run `mise run prepare-native`
-after installing the [development tools](#setup-and-checks). From your Swift
-package, use a local dependency on that checkout. The `WindowManagement`
-product provides placement and movement request types and JSON codecs.
-
-A Swift 6.3 client on macOS 26 can use this manifest with the SDK in a sibling directory.
-
-```swift
-// swift-tools-version: 6.3
-import PackageDescription
-
-let package = Package(
-  name: "WindowClient",
-  platforms: [.macOS(.v26)],
-  dependencies: [
-    .package(path: "../window-management")
-  ],
-  targets: [
-    .executableTarget(
-      name: "WindowClient",
-      dependencies: [
-        .product(name: "WindowManagement", package: "window-management"),
-      ])
-  ]
-)
-```
-
-Place client code under `Sources/WindowClient/`. This package has no external
-Swift package dependencies. Build the native runtime before resolving the package.
 
 ### Rust
 
@@ -157,7 +123,7 @@ checks cannot establish arbitrary pointer validity.
 
 ## Platform contracts
 
-See the [native macOS guide](docs/swift-macos.md) for queries and control.
+See the [native macOS guide](docs/macos.md) for queries and control.
 The target application can constrain native operations and controls whether to
 save its data. Close and state requests can finish later.
 
@@ -172,6 +138,12 @@ center containment, then stable display order. Zero-sized windows use center
 containment alone. Display order compares x, y, width and height, then identifier,
 with absent identifiers last. Equal keys retain input order. A missing target
 follows the requested fallback, and an empty display list produces no frame.
+
+Placement defaults to the display containing the window, the visible display
+area and zero inset. The stored JSON key for the display is `screen`. Movement
+preserves relative position by default. The request codecs reject duplicate keys,
+unknown fields and explicit nulls. Round trips preserve finite point coordinates,
+including signed zero.
 
 Use Rust's [`SnapshotFilter`](crates/core/src/snapshots.rs) or the [C compiled
 filter](#c) for snapshot selection. Filters treat application identifiers as
@@ -225,13 +197,13 @@ accepted candidate from the host-filtered `windows_matching` result.
 Windows close requests post an ordinary close after identity validation. Applications
 may prompt, refuse or complete later; there is no process termination, keyboard shortcut
 or replacement-window fallback. macOS command details belong to the
-[native guide](docs/swift-macos.md).
+[native guide](docs/macos.md).
 
 ## Repository layout
 
-`crates/` owns Rust, Windows resources and the C ABI. `Sources/` and `Tests/` own Swift
-source and tests. Independent clients live in `fixtures/consumers/`, and
-`fixtures/acceptance/windows/` contains the owned Rust desktop fixture.
+`crates/` owns Rust, Windows resources and the C ABI. The independent Rust client
+lives in `fixtures/consumers/rust/`. The owned Windows desktop fixture lives in
+`fixtures/acceptance/windows/`.
 The `[native]` section of [`sdk-tooling.toml`](sdk-tooling.toml)
 selects the framework in `Artifacts/`.
 `ThirdParty/` retains separately sourced upstream notices. The pinned SDK Tooling
@@ -246,8 +218,8 @@ For Rust changes, use the [pinned Rust toolchain](rust-toolchain.toml), run
 `cargo fetch --locked` once, and run `mise run --skip-tools check-source` for
 formatting, Clippy and workspace tests.
 
-From the SDK root, use Swift 6.3 or later on macOS 26 or later and mise 2026.10.15
-or later. Review [`mise.toml`](mise.toml) and
+For the full check, use Xcode on macOS 26 or later and mise 2026.10.15 or later.
+Review [`mise.toml`](mise.toml) and
 [`rust-toolchain.toml`](rust-toolchain.toml) for developer tools. The SDK Tooling
 revision and native distribution inputs are declared in [`sdk-tooling.toml`](sdk-tooling.toml).
 
@@ -262,23 +234,21 @@ mise run check
 Fetching prepares the Cargo cache for locked offline checks. Use `mise run <task>`
 to keep the pinned tools available in temporary clients.
 
-| Task                 | SDK coverage                                                                |
-| -------------------- | --------------------------------------------------------------------------- |
-| `check`              | Rust source and binding checks, strict Swift tests and Swift consumer       |
-| `check-distribution` | Framework, Swift release build, distribution fixtures and installed clients |
-| `check-source`       | Rust formatting, Clippy and workspace tests with `--locked --offline`       |
-| `check-bindings`     | Shared lint and generated C header validation                               |
-| `test`               | Swift tests with warnings treated as errors                                 |
-| `test-consumer`      | Installed Swift request types and JSON codecs                               |
-| `prepare-native`     | Verify the universal macOS framework and rebuild it if needed               |
+| Task                 | SDK coverage                                                          |
+| -------------------- | --------------------------------------------------------------------- |
+| `check`              | Rust source and C binding checks                                      |
+| `check-distribution` | Framework, distribution fixtures and installed Rust and C clients     |
+| `check-source`       | Rust formatting, Clippy and workspace tests with `--locked --offline` |
+| `check-bindings`     | Shared lint, generated C header validation and the C ABI fixture      |
+| `prepare-native`     | Verify the universal macOS framework and rebuild it if needed         |
 
 Use `mise run sdk-tooling -- quality check` to lint owned source and `quality format`
 with the same task to format it. After `mise run prepare-native`, use
-`mise run sdk-tooling -- check-binding c` for the C ABI fixture.
+`mise run sdk-tooling -- check-binding c` to run only the C ABI fixture.
 The Rust integration suite covers geometry, display selection and the JSON contracts
-for placement and movement requests.
-Language and installed-consumer fixtures also check coordinate marshalling, typed
-results, raw-byte and Codable projection, native ownership and the public entry points.
+for placement and movement requests. Binding and installed-consumer fixtures also check
+coordinate marshalling, typed results, raw-byte projection, native ownership and the
+public entry points.
 
 ### Distribution verification
 
@@ -299,11 +269,6 @@ gh workflow run check-sdk-distribution.yml -R naviapps/sdk-tooling \
 
 ### Consumers and artifacts
 
-The Swift fixture installs the manifest, sources, framework, notices and license.
-It checks public request types, strict JSON codecs and Codable round trips.
-See the [owned platform checks](#owned-platform-acceptance) for live window-list
-verification through the C ABI.
-
 The installed-client check requires a clean committed checkout, pinned Rust and
 Xcode on macOS. Run `mise run sdk-tooling -- rust-c-consumers` after
 `mise run prepare-native` to run it separately. The Rust client uses a local Git
@@ -317,10 +282,8 @@ with an unused `--evidence` path outside the checkout. This does not test remote
 credentials or a framework rebuild.
 
 `Artifacts/CWindowManagement.xcframework` and `Artifacts/native-build.json` are local
-build outputs. Run `mise run prepare-native` before using the checkout
-as a Swift dependency. It verifies the local framework and rebuilds it when required.
-The build
-generates the C header and module map under `crates/ffi/` and
+build outputs. Run `mise run prepare-native` to verify the local framework or rebuild it
+when required. The build generates the C header and module map under `crates/ffi/` and
 bundles them in the XCFramework. Git ignores the local copies. To generate only
 these files, run `mise run sdk-tooling -- c-headers generate`. Use
 `mise run sdk-tooling -- xcframework --verify` to verify the bundled declarations
@@ -340,9 +303,8 @@ comes from the upstream commit that added the license bodies.
 
 ### Owned platform acceptance
 
-GitHub Actions runs the same strict Swift tests and standalone Swift consumer
-against the locally built framework on macOS 26 and 27. The public Windows x64 job
-runs Rust tests.
+GitHub Actions runs Rust source and C binding checks on macOS 27 and Rust tests
+on Windows x64.
 In an owned ephemeral VM, the Rust window-list fixture verifies fixture-owned
 windows, ordering, transparent overlap and fresh reads after closure. Set
 `VM_RUNNER_OWNED_VM=1` in the owned verification profile. VM Runner supplies

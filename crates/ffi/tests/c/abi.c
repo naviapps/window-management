@@ -141,12 +141,33 @@ static void check_value_projection(void) {
     window_management_json_destroy(diagnostic);
 }
 
+static void check_movement_request_codec(void) {
+    const uint8_t default_request[] = "{\"direction\":\"next\"}";
+    WindowManagementDecodedValue decoded = {0};
+    assert(!window_management_value_project(3, default_request, sizeof default_request - 1,
+                                            &decoded));
+    assert(decoded.movement_request.direction == 0 &&
+           decoded.movement_request.preserves_relative_position == 1);
+
+    const WindowManagementMoveRequest previous = {.direction = 1, .preserves_relative_position = 0};
+    const uint8_t expected[] = "{\"direction\":\"previous\",\"preservesRelativePosition\":false}";
+    WindowManagementJson *encoded = window_management_move_request_json(previous);
+    const WindowManagementJsonView view = window_management_json_view(encoded);
+    assert(view.code == 0 && view.data && view.length == sizeof expected - 1);
+    assert(memcmp(view.data, expected, view.length) == 0);
+    assert(!window_management_value_project(3, view.data, view.length, &decoded));
+    window_management_json_destroy(encoded);
+    assert(decoded.movement_request.direction == 1 &&
+           decoded.movement_request.preserves_relative_position == 0);
+}
+
 int main(void) {
     check_canonical_filter();
     check_filter_identifier_bytes();
     check_captured_window_placement();
     check_focused_window_requests();
     check_value_projection();
+    check_movement_request_codec();
     const WindowManagementMacOSWindowListRequest retired_owner_request = {.selection = 4};
     const WindowManagementMacOSWindowListResult invalid_selection =
         window_management_macos_copy_window_list(
@@ -249,9 +270,11 @@ int main(void) {
         window_management_placement_resolve(request, area, &display, 1, 0);
     assert(frame.code == 0 && frame.frame.x == 50 && frame.frame.width == 50 &&
            frame.frame.height == 80);
-    request.display.identifier = 99;
+    request.display.identifier = UINT64_MAX;
     assert(window_management_placement_resolve(request, area, &display, 1, 0).code == 2);
     assert(window_management_placement_resolve(request, area, &display, 1, 1).code == 0);
+    request.area = 1;
+    request.inset = 8;
     WindowManagementJson *encoded = window_management_placement_request_json(request);
     WindowManagementJsonView encoded_view = window_management_json_view(encoded);
     assert(encoded_view.code == 0 && encoded_view.data && encoded_view.length);
@@ -268,7 +291,8 @@ int main(void) {
     WindowManagementDecodedValue decoded;
     assert(!window_management_value_project(2, copy, encoded_length, &decoded));
     assert(decoded.placement_request.placement.column == 1 &&
-           decoded.placement_request.display.identifier == 99 &&
+           decoded.placement_request.display.identifier == UINT64_MAX &&
+           decoded.placement_request.area == 1 && decoded.placement_request.inset == 8 &&
            decoded.movement_request.preserves_relative_position == 0);
     free(copy);
     WindowManagementMoveRequest move = {.direction = 0, .preserves_relative_position = 1};
@@ -357,7 +381,7 @@ int main(void) {
     WindowManagementJson *owner =
         window_management_value_project(2, (const uint8_t *)bad, strlen(bad), &decoded);
     assert(window_management_json_view(owner).code == 1);
-    assert(decoded.placement_request.display.identifier == 99);
+    assert(decoded.placement_request.display.identifier == UINT64_MAX);
     window_management_json_destroy(owner);
     owner = window_management_value_json(99, (const uint8_t *)json, strlen(json));
     assert(window_management_json_view(owner).code == 1);
