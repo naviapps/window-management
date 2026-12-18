@@ -195,10 +195,18 @@ macOS and Windows x64 checks. From a clean, committed checkout on macOS, run
 and fetches registry dependencies into a fresh cache before locked offline checks.
 It exercises placement, display selection and macOS window query entry points.
 
-Run only the installed client with
-`mise run sdk-tooling -- rust-c-consumers --language rust`. For a shallow checkout,
-pass a complete repository or bundle with `--git-source <path>`. To retain
-results, pass an unused `--evidence` path outside the checkout.
+To run only the installed client, set `tooling` to a checkout of the SDK Tooling
+revision pinned in `sdk-tooling.toml` and fetch the helper's locked dependencies
+first.
+
+```sh
+mise exec -- cargo fetch --locked --manifest-path "$tooling/crates/cargo-registry/Cargo.toml"
+mise run sdk-tooling -- rust-c-consumers --language rust
+```
+
+For a shallow checkout, pass a complete repository or bundle with
+`--git-source <path>`. To retain results, pass an unused `--evidence` path outside
+the checkout.
 
 After the intended commit is on GitHub's `main`, run the hosted macOS and
 Windows distribution checks from a checkout of that commit.
