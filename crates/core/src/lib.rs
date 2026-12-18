@@ -6,7 +6,6 @@ mod requests;
 mod snapshots;
 pub use displays::{
     Display, DisplayQuery, adjacent_index, index_containing_point, ordered_indices, select_display,
-    write_ordered_indices,
 };
 pub use geometry::{Placement, Rect, center_preserving_size, preserving_relative_position};
 pub use requests::{

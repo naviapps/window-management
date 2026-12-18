@@ -1,5 +1,5 @@
 use crate::{Rect, exact_geometry::ExactRect};
-use std::{cell::LazyCell, cmp::Ordering, mem::MaybeUninit};
+use std::{cell::LazyCell, cmp::Ordering};
 /// Immutable display metadata. The identifier belongs to its native platform.
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
@@ -96,29 +96,8 @@ pub(crate) fn first_matching(
 /// Signed zeros compare as equal coordinates.
 pub fn ordered_indices(displays: &[Display]) -> Vec<usize> {
     let mut indices: Vec<_> = (0..displays.len()).collect();
-    sort_display_indices(displays, &mut indices);
-    indices
-}
-
-/// Write the same stable order into caller storage. Returns none when it is too short.
-/// Elements beyond the returned slice are untouched.
-pub fn write_ordered_indices<'a>(
-    displays: &[Display],
-    output: &'a mut [MaybeUninit<usize>],
-) -> Option<&'a mut [usize]> {
-    let output = output.get_mut(..displays.len())?;
-    for (index, slot) in output.iter_mut().enumerate() {
-        slot.write(index);
-    }
-    // Every element of the prefix is initialized above; the caller owns the buffer.
-    let indices =
-        unsafe { std::slice::from_raw_parts_mut(output.as_mut_ptr().cast(), output.len()) };
-    sort_display_indices(displays, indices);
-    Some(indices)
-}
-
-fn sort_display_indices(displays: &[Display], indices: &mut [usize]) {
     indices.sort_unstable_by(|&a, &b| compare_order(displays, a, b));
+    indices
 }
 
 pub(crate) fn adjacent_display(displays: &[Display], current: usize, previous: bool) -> usize {
