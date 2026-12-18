@@ -35,18 +35,25 @@ fn containing_window(displays: &[Display], window: Rect) -> Option<usize> {
             ExactRect::from_normalized(d.frame.normalized()).contains_point(&center)
         });
     }
+
+    let mut overlaps = displays.iter().enumerate().filter_map(|(index, display)| {
+        let frame = display.frame.normalized();
+        window.overlaps_normalized(frame).then_some((index, frame))
+    });
+    let first = overlaps.next()?;
+    // The exact overlap predicate is enough when only one display overlaps.
+    let Some(second) = overlaps.next() else {
+        return Some(first.0);
+    };
+
     let exact_window = &LazyCell::new(|| ExactRect::from_normalized(window));
     // Center containment matters only for equal positive areas. Compute the
     // center once and defer each display's containment check to such a tie.
     let center = &LazyCell::new(|| exact_window.floored_center());
-    displays
-        .iter()
-        .enumerate()
-        .filter_map(|(index, display)| {
-            let frame = display.frame.normalized();
-            if !window.overlaps_normalized(frame) {
-                return None;
-            }
+    [first, second]
+        .into_iter()
+        .chain(overlaps)
+        .filter_map(|(index, frame)| {
             let frame = ExactRect::from_normalized(frame);
             let area = exact_window.overlap_area(&frame)?;
             let contains_center = LazyCell::new(move || frame.contains_point(center));

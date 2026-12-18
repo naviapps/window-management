@@ -467,6 +467,28 @@ fn rounded_overflow_midpoint_keeps_half_open_edges() {
 }
 
 #[test]
+fn subnormal_overlap_at_a_far_negative_origin_selects_across_candidate_counts() {
+    let x = -f64::MAX;
+    let width = f64::from_bits(1);
+    let window = DisplayQuery::ContainingWindow(rect(x, 0.0, width, 4.0));
+    let disjoint = display(rect(x.next_up(), 0.0, width, 4.0), 1);
+    let top = display(rect(x, 0.0, width, 2.0), 2);
+    let bottom = display(rect(x, 2.0, width, 2.0), 3);
+    let larger_overlap = display(rect(x, 0.5, width, 3.0), 4);
+
+    assert_eq!(select_display(&[disjoint], window, false), None);
+    assert_eq!(select_display(&[disjoint, top], window, false), Some(1));
+    assert_eq!(
+        select_display(&[top, disjoint, bottom], window, false),
+        Some(2)
+    );
+    assert_eq!(
+        select_display(&[top, disjoint, bottom, larger_overlap], window, false),
+        Some(3)
+    );
+}
+
+#[test]
 fn degenerate_windows_keep_point_semantics_and_empty_displays_do_not_overlap() {
     let empty = display(rect(-100.0, 0.0, 0.0, 100.0), 1);
     let right = display(rect(0.0, -100.0, 100.0, 200.0), 2);
