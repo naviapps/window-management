@@ -35,15 +35,7 @@ impl SnapshotFilter {
 
     /// Evaluate the numeric identity and determine whether application metadata can affect selection.
     pub fn match_identity(&self, window: u64, process: i64) -> SnapshotIdentityMatch {
-        if !matches_filter(
-            Some(&window),
-            &self.included_window_identifiers,
-            &self.excluded_window_identifiers,
-        ) || !matches_filter(
-            Some(&process),
-            &self.included_owner_process_identifiers,
-            &self.excluded_owner_process_identifiers,
-        ) {
+        if !self.matches_numeric_identity(window, process) {
             SnapshotIdentityMatch::Excluded
         } else if self.has_application_conditions() {
             SnapshotIdentityMatch::RequiresApplicationIdentifier
@@ -59,26 +51,16 @@ impl SnapshotFilter {
         process: i64,
         defer_application: bool,
     ) -> bool {
-        match self.match_identity(window, process) {
-            SnapshotIdentityMatch::Excluded => false,
-            SnapshotIdentityMatch::Included => true,
-            SnapshotIdentityMatch::RequiresApplicationIdentifier => {
-                defer_application || self.matches_application_identifier(None)
-            }
-        }
+        self.matches_numeric_identity(window, process)
+            && (defer_application || self.matches_application_identifier(None))
     }
 
     /// All nonempty include sets must match. Any exclusion wins, including when
     /// the same identifier is also included. A missing application ID never
     /// satisfies an application include set.
     pub fn includes(&self, window: u64, process: i64, application: Option<&str>) -> bool {
-        match self.match_identity(window, process) {
-            SnapshotIdentityMatch::Excluded => false,
-            SnapshotIdentityMatch::Included => true,
-            SnapshotIdentityMatch::RequiresApplicationIdentifier => {
-                self.matches_application_identifier(application)
-            }
-        }
+        self.matches_numeric_identity(window, process)
+            && self.matches_application_identifier(application)
     }
 
     /// Apply the remaining application conditions after admitting a numeric identity.
@@ -87,6 +69,18 @@ impl SnapshotFilter {
             application,
             &self.included_owner_application_identifiers,
             &self.excluded_owner_application_identifiers,
+        )
+    }
+
+    fn matches_numeric_identity(&self, window: u64, process: i64) -> bool {
+        matches_filter(
+            Some(&window),
+            &self.included_window_identifiers,
+            &self.excluded_window_identifiers,
+        ) && matches_filter(
+            Some(&process),
+            &self.included_owner_process_identifiers,
+            &self.excluded_owner_process_identifiers,
         )
     }
 }
