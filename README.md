@@ -195,12 +195,9 @@ macOS and Windows x64 checks. From a clean, committed checkout on macOS, run
 and fetches registry dependencies into a fresh cache before locked offline checks.
 It exercises placement, display selection and macOS window query entry points.
 
-To run only the installed client, set `tooling` to a checkout of the SDK Tooling
-revision pinned in `sdk-tooling.toml` and fetch the helper's locked dependencies
-first.
+To run only the installed client, use the pinned SDK Tooling task.
 
 ```sh
-mise exec -- cargo fetch --locked --manifest-path "$tooling/crates/cargo-registry/Cargo.toml"
 mise run sdk-tooling -- rust-c-consumers --language rust
 ```
 
@@ -231,9 +228,8 @@ WINDOW_MANAGEMENT_RUN_OWNED_CG_TESTS=1 mise exec -- cargo run --locked \
 
 The fixture records whether WindowServer lists the transparent window.
 
-On an owned Windows 11 worker, use native Python, Rust and MSVC with the
-`x86_64-pc-windows-msvc` Rust target and libraries. Install uv
-from `mise.toml`. For ARM64, follow the
+On an owned Windows 11 worker, use native Rust and MSVC with the
+`x86_64-pc-windows-msvc` Rust target and libraries. For ARM64, follow the
 [Windows on Arm setup](https://github.com/naviapps/sdk-tooling#windows-on-arm).
 
 Run the Windows gate through SDK Tooling. Set `VM_RUNNER_ARTIFACTS_DIR` to a
