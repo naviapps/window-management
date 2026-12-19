@@ -13,9 +13,8 @@ fn display(frame: Rect, identifier: u64) -> Display {
     Display {
         frame,
         visible_frame: frame,
-        identifier,
-        has_identifier: 1,
-        is_main: 0,
+        identifier: Some(identifier),
+        is_main: false,
     }
 }
 
@@ -52,7 +51,7 @@ fn point_index_is_a_position_in_stable_order_not_the_input_index() {
         Some(0)
     );
     let identical_frame = Display {
-        identifier: 1,
+        identifier: Some(1),
         ..right
     };
     let overlapping = [right, identical_frame];
@@ -72,7 +71,7 @@ fn rounded_origin_distances_do_not_turn_representable_unequal_extents_into_ties(
         let window = axis(1.0 + f64::EPSILON, 4.0);
         for displays in [[smaller, larger], [larger, smaller]] {
             let selected = select_display(&displays, DisplayQuery::ContainingWindow(window), false);
-            assert_eq!(selected.map(|i| displays[i].identifier), Some(2));
+            assert_eq!(selected.map(|i| displays[i].identifier), Some(Some(2)));
             assert_eq!(
                 placement_frame(
                     PlacementRequest {
@@ -114,7 +113,7 @@ fn intersection_dimensions_keep_residuals_smaller_than_one_f64_ulp() {
             for displays in [[smaller, larger], [larger, smaller]] {
                 let selected =
                     select_display(&displays, DisplayQuery::ContainingWindow(window), false);
-                assert_eq!(selected.map(|i| displays[i].identifier), Some(2));
+                assert_eq!(selected.map(|i| displays[i].identifier), Some(Some(2)));
             }
         }
     }
@@ -136,7 +135,7 @@ fn degenerate_window_centers_do_not_round_onto_an_excluded_edge() {
             for displays in [[before, after], [after, before]] {
                 let selected =
                     select_display(&displays, DisplayQuery::ContainingWindow(window), false);
-                assert_eq!(selected.map(|i| displays[i].identifier), Some(1));
+                assert_eq!(selected.map(|i| displays[i].identifier), Some(Some(1)));
                 assert_eq!(
                     placement_frame(FILL_CONTAINING, window, &displays, false),
                     Some(before.frame)
@@ -166,7 +165,7 @@ fn equal_area_ties_use_the_exact_window_center() {
                 DisplayQuery::ContainingWindow(orient(window, transpose)),
                 false,
             );
-            assert_eq!(selected.map(|i| displays[i].identifier), Some(1));
+            assert_eq!(selected.map(|i| displays[i].identifier), Some(Some(1)));
         }
     }
 }

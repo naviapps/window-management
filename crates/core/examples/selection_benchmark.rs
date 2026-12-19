@@ -14,9 +14,8 @@ fn main() {
             Display {
                 frame,
                 visible_frame: frame,
-                identifier: i as u64,
-                has_identifier: 1,
-                is_main: u32::from(i == 2),
+                identifier: Some(i as u64),
+                is_main: i == 2,
             }
         })
         .collect();

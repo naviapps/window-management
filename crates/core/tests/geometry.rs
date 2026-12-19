@@ -351,19 +351,18 @@ fn display_order_and_targets_are_explicit() {
     let a = Display {
         frame: rect(0.0, 0.0, 100.0, 100.0),
         visible_frame: rect(0.0, 0.0, 100.0, 90.0),
-        identifier: 0,
-        has_identifier: 1,
-        is_main: 1,
+        identifier: Some(0),
+        is_main: true,
     };
     let b = Display {
         frame: rect(-100.0, 0.0, 100.0, 100.0),
-        identifier: 2,
-        is_main: 0,
+        identifier: Some(2),
+        is_main: false,
         ..a
     };
     let c = Display {
         frame: rect(-100.0, 20.0, 100.0, 100.0),
-        identifier: 1,
+        identifier: Some(1),
         ..b
     };
     let displays = [a, c, b];
@@ -385,18 +384,62 @@ fn display_order_and_targets_are_explicit() {
 }
 
 #[test]
+fn display_order_keeps_absent_identifiers_after_the_full_native_identifier_range() {
+    let frame = rect(0.0, 0.0, 100.0, 100.0);
+    let primary = Display {
+        frame,
+        visible_frame: frame,
+        identifier: None,
+        is_main: true,
+    };
+    let displays = [
+        primary,
+        Display {
+            identifier: Some(u64::MAX),
+            is_main: false,
+            ..primary
+        },
+        Display {
+            is_main: false,
+            ..primary
+        },
+        Display {
+            identifier: Some(0),
+            is_main: false,
+            ..primary
+        },
+    ];
+    assert_eq!(ordered_indices(&displays), [3, 1, 0, 2]);
+    assert_eq!(
+        select_display(&displays, DisplayQuery::Identifier(0), false),
+        Some(3)
+    );
+    assert_eq!(
+        select_display(&displays, DisplayQuery::Identifier(u64::MAX), false),
+        Some(1)
+    );
+    assert_eq!(
+        select_display(&displays, DisplayQuery::Main, false),
+        Some(0)
+    );
+    assert_eq!(
+        select_display(&[primary], DisplayQuery::Identifier(0), false),
+        None
+    );
+}
+
+#[test]
 fn missing_display_queries_fall_back_only_to_the_first_ordered_display() {
     let left = Display {
         frame: rect(-100.0, 0.0, 100.0, 80.0),
         visible_frame: rect(-100.0, 10.0, 100.0, 70.0),
-        identifier: 1,
-        has_identifier: 1,
-        is_main: 0,
+        identifier: Some(1),
+        is_main: false,
     };
     let right = Display {
         frame: rect(0.0, 0.0, 100.0, 80.0),
         visible_frame: rect(0.0, 0.0, 100.0, 80.0),
-        has_identifier: 0,
+        identifier: None,
         ..left
     };
     let displays = [right, left];
@@ -422,23 +465,22 @@ fn display_order_treats_signed_zeros_as_equal_coordinates() {
     let primary = Display {
         frame: rect(0.0, 0.0, 100.0, 100.0),
         visible_frame: rect(0.0, 10.0, 100.0, 90.0),
-        identifier: 1,
-        has_identifier: 1,
-        is_main: 1,
+        identifier: Some(1),
+        is_main: true,
     };
     let larger = Display {
         frame: rect(-0.0, -0.0, 200.0, 100.0),
-        identifier: 0,
+        identifier: Some(0),
         ..primary
     };
     let higher_identifier = Display {
         frame: rect(-0.0, 0.0, 100.0, 100.0),
-        identifier: 9,
+        identifier: Some(9),
         ..primary
     };
     let missing_identifier = Display {
         frame: rect(0.0, -0.0, 100.0, 100.0),
-        has_identifier: 0,
+        identifier: None,
         ..primary
     };
     let duplicate_identifier = Display {
@@ -476,7 +518,7 @@ fn display_order_treats_signed_zeros_as_equal_coordinates() {
 
     let taller = Display {
         frame: rect(0.0, 0.0, 100.0, 200.0),
-        identifier: 0,
+        identifier: Some(0),
         ..primary
     };
     assert_eq!(ordered_indices(&[larger, taller, primary]), [2, 1, 0]);

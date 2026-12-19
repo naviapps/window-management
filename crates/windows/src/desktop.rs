@@ -357,9 +357,8 @@ fn read_displays() -> Result<Vec<Display>, Error> {
             unsafe { &mut *(data as *mut Vec<Display>) }.push(Display {
                 frame: frame_from_rect(info.rcMonitor),
                 visible_frame: frame_from_rect(info.rcWork),
-                identifier: monitor as usize as u64,
-                has_identifier: 1,
-                is_main: u32::from(info.dwFlags & MONITORINFOF_PRIMARY != 0),
+                identifier: Some(monitor as usize as u64),
+                is_main: info.dwFlags & MONITORINFOF_PRIMARY != 0,
             });
         }
         1

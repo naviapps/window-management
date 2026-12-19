@@ -1,19 +1,16 @@
 use crate::{Rect, exact_geometry::ExactRect};
 use std::{cell::LazyCell, cmp::Ordering};
 /// Immutable display metadata. The identifier belongs to its native platform.
-#[repr(C)]
 #[derive(Debug, Clone, Copy)]
 pub struct Display {
     /// Full display area.
     pub frame: Rect,
     /// Usable area excluding native system surfaces.
     pub visible_frame: Rect,
-    /// Native display identifier when present.
-    pub identifier: u64,
-    /// Whether identifier is present (zero is a valid native identifier).
-    pub has_identifier: u32,
+    /// Native display identifier when present (zero is valid).
+    pub identifier: Option<u64>,
     /// Whether this is the primary display.
-    pub is_main: u32,
+    pub is_main: bool,
 }
 /// Native-independent display selection request.
 #[derive(Debug, Clone, Copy)]
@@ -76,14 +73,8 @@ fn compare_order(displays: &[Display], a: usize, b: usize) -> Ordering {
     (x.x, x.y, x.width, x.height)
         .partial_cmp(&(y.x, y.y, y.width, y.height))
         .expect("normalized display frames are finite")
-        .then((right.has_identifier != 0).cmp(&(left.has_identifier != 0)))
-        .then_with(|| {
-            if left.has_identifier != 0 && right.has_identifier != 0 {
-                left.identifier.cmp(&right.identifier)
-            } else {
-                Ordering::Equal
-            }
-        })
+        .then_with(|| left.identifier.is_none().cmp(&right.identifier.is_none()))
+        .then_with(|| left.identifier.cmp(&right.identifier))
         .then_with(|| a.cmp(&b))
 }
 
@@ -100,7 +91,7 @@ pub(crate) fn first_matching(
 }
 
 /// Stable left-to-right, then increasing-y order, followed by size and identifier.
-/// Signed zeros compare as equal coordinates.
+/// Absent identifiers sort last. Signed zeros compare as equal coordinates.
 pub fn ordered_indices(displays: &[Display]) -> Vec<usize> {
     let mut indices: Vec<_> = (0..displays.len()).collect();
     indices.sort_unstable_by(|&a, &b| compare_order(displays, a, b));
@@ -126,12 +117,10 @@ pub(crate) fn adjacent_display(displays: &[Display], current: usize, previous: b
 /// Return an index into the original slice. Fallback selects the first ordered display only when requested.
 pub fn select_display(displays: &[Display], target: DisplayQuery, fallback: bool) -> Option<usize> {
     let selected = match target {
-        DisplayQuery::Main => first_matching(displays, |d| d.is_main != 0),
+        DisplayQuery::Main => first_matching(displays, |d| d.is_main),
         DisplayQuery::ContainingWindow(rect) => containing_window(displays, rect),
         DisplayQuery::Point(x, y) => first_matching(displays, |d| d.frame.contains(x, y)),
-        DisplayQuery::Identifier(id) => {
-            first_matching(displays, |d| d.has_identifier != 0 && d.identifier == id)
-        }
+        DisplayQuery::Identifier(id) => first_matching(displays, |d| d.identifier == Some(id)),
         DisplayQuery::OrderedIndex(0) => first_matching(displays, |_| true),
         DisplayQuery::OrderedIndex(index) => usize::try_from(index)
             .ok()

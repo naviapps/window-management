@@ -74,6 +74,8 @@ Use [`PlacementRequest` and `MoveRequest`](crates/core/src/requests.rs) to
 calculate frames from supplied geometry.
 Use one coordinate space for all bounds, frames and points. Display selection
 uses normalized full bounds, and placement and movement can use visible bounds.
+The `Display` metadata holds an optional native identifier (`Option<u64>`) and a
+primary-display flag (`bool`). Zero is a valid identifier.
 Containing-window selection takes the greatest positive overlap. Ties prefer
 center containment, then stable display order. Zero-sized windows use center
 containment alone. Display order compares x, y, width and height, then identifier,

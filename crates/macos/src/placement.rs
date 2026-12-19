@@ -181,9 +181,8 @@ fn displays(main: MainThreadMarker) -> Vec<Display> {
                 Display {
                     frame: accessibility_coordinates(screen.frame(), top),
                     visible_frame: accessibility_coordinates(screen.visibleFrame(), top),
-                    identifier: identifier.unwrap_or(0),
-                    has_identifier: u32::from(identifier.is_some()),
-                    is_main: u32::from(index == 0),
+                    identifier,
+                    is_main: index == 0,
                 }
             })
             .collect()
@@ -239,9 +238,8 @@ mod tests {
         Display {
             frame: frame(x, 0.0, 100.0, 100.0),
             visible_frame: frame(x, 10.0, 100.0, 90.0),
-            identifier: x as u64,
-            has_identifier: 1,
-            is_main: u32::from(x == 0.0),
+            identifier: Some(x as u64),
+            is_main: x == 0.0,
         }
     }
 

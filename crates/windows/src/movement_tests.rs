@@ -16,9 +16,8 @@ fn redundant_move_revalidates_the_capture_without_writing() {
     let display = Display {
         frame,
         visible_frame: frame,
-        identifier: 1,
-        has_identifier: 1,
-        is_main: 1,
+        identifier: Some(1),
+        is_main: true,
     };
     let plan = window_management::movement_plan(
         MoveRequest {

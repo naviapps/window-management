@@ -29,16 +29,14 @@ fn main() {
         Display {
             frame: rect(1000.0, 0.0, 600.0, 500.0),
             visible_frame: rect(1000.0, 20.0, 600.0, 480.0),
-            identifier: 2,
-            has_identifier: 1,
-            is_main: 0,
+            identifier: Some(2),
+            is_main: false,
         },
         Display {
             frame: rect(0.0, 0.0, 800.0, 600.0),
             visible_frame: rect(0.0, 40.0, 800.0, 560.0),
-            identifier: 1,
-            has_identifier: 1,
-            is_main: 1,
+            identifier: Some(1),
+            is_main: true,
         },
     ];
     // The center is in the gap, but the right display has greater overlap.
@@ -50,7 +48,7 @@ fn main() {
     assert_eq!(index_containing_point(&displays, 1000.0, 80.0), Some(1));
     let mirrored = Display {
         frame: rect(-0.0, -0.0, 800.0, 600.0),
-        identifier: 9,
+        identifier: Some(9),
         ..displays[1]
     };
     assert_eq!(

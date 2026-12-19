@@ -232,9 +232,8 @@ fn complete_resolution_preserves_order_usable_areas_and_explicit_missing_targets
                 width: 200.0,
                 height: 100.0,
             },
-            identifier: 2,
-            has_identifier: 1,
-            is_main: 0,
+            identifier: Some(2),
+            is_main: false,
         },
         Display {
             frame: Rect {
@@ -249,9 +248,8 @@ fn complete_resolution_preserves_order_usable_areas_and_explicit_missing_targets
                 width: 200.0,
                 height: 100.0,
             },
-            identifier: 1,
-            has_identifier: 1,
-            is_main: 1,
+            identifier: Some(1),
+            is_main: true,
         },
     ];
     let window = Rect {
@@ -336,9 +334,8 @@ fn movement_on_the_only_display_leaves_the_frame_unchanged() {
             height: 70.0,
             ..Rect::default()
         },
-        identifier: 1,
-        has_identifier: 1,
-        is_main: 1,
+        identifier: Some(1),
+        is_main: true,
     };
     let overhanging = Rect {
         x: -120.0,
@@ -386,9 +383,8 @@ fn movement_decision_keeps_raw_and_normalized_comparison_and_mirrored_writes() {
     let display = Display {
         frame: area,
         visible_frame: area,
-        identifier: 1,
-        has_identifier: 1,
-        is_main: 1,
+        identifier: Some(1),
+        is_main: true,
     };
     let raw = Rect {
         x: 60.0,
@@ -407,8 +403,8 @@ fn movement_decision_keeps_raw_and_normalized_comparison_and_mirrored_writes() {
     assert_eq!(single.frame_to_write(raw), Some(expected));
 
     let mirrored = Display {
-        identifier: 2,
-        is_main: 0,
+        identifier: Some(2),
+        is_main: false,
         ..display
     };
     let multiple = movement_plan(request, raw, &[display, mirrored], false).unwrap();
