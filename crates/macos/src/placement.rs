@@ -2,7 +2,6 @@ use std::fmt;
 
 use objc2::{MainThreadMarker, rc::autoreleasepool};
 use objc2_app_kit::NSScreen;
-use objc2_application_services::AXUIElement;
 use objc2_core_foundation::CGRect;
 use objc2_core_graphics::{CGRectGetMaxY, CGRectStandardize};
 use objc2_foundation::{NSNumber, ns_string};
@@ -13,7 +12,7 @@ use window_management::{
 use crate::accessibility::{
     AccessibilityError, FrameWindow, captured_frame, focused_window, write_captured_frame,
 };
-use crate::{cg_rect, rect};
+use crate::{CapturedWindow, cg_rect, rect};
 
 /// Choose what to do if the requested display cannot be identified.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -62,19 +61,19 @@ pub fn place_focused_window(
     execute(FrameRequest::Place(request), main, fallback)
 }
 
-/// Places an Accessibility window already held by the caller.
+/// Places the exact window returned by Accessibility hit testing.
 ///
 /// The input uses the primary display's top-left origin. The operation sets a
 /// 0.2-second messaging timeout on the supplied element, reads its position and
-/// size together, and writes only changed attributes. The caller selects the
-/// element and checks that its application still owns it.
+/// size together, and writes only changed attributes. The caller checks the
+/// application identity before performing deferred placement.
 pub fn place_window(
     main: MainThreadMarker,
-    window: &AXUIElement,
+    window: &CapturedWindow,
     request: PlacementRequest,
     fallback: DisplayFallback,
 ) -> Result<(), WindowPlacementError> {
-    let current = captured_frame(window).map_err(WindowPlacementError::ReadFrame)?;
+    let current = captured_frame(&window.element).map_err(WindowPlacementError::ReadFrame)?;
     let destination = placement_frame(
         request,
         current,
@@ -82,7 +81,8 @@ pub fn place_window(
         fallback == DisplayFallback::FirstDisplay,
     )
     .ok_or(WindowPlacementError::DisplayNotFound(request.display))?;
-    write_captured_frame(window, current, destination).map_err(WindowPlacementError::SetFrame)
+    write_captured_frame(&window.element, current, destination)
+        .map_err(WindowPlacementError::SetFrame)
 }
 
 /// Moves the focused window to the adjacent display via Accessibility on the main thread.

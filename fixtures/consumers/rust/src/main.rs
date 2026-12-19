@@ -100,8 +100,9 @@ fn main() {
 fn check_macos_window_management() {
     use window_management::MoveRequest;
     use window_management_macos::{
-        DisplayFallback, MainThreadMarker, Query, Selection, WindowPlacementError,
-        move_focused_window, place_focused_window,
+        AccessibilityError, CapturedWindow, DisplayFallback, MainThreadMarker, Query, Selection,
+        WindowPlacementError, capture_accessibility_window, move_focused_window,
+        place_focused_window, place_window, prepare_accessibility_capture, read_window_frame,
     };
 
     let main = MainThreadMarker::new().expect("the fixture runs on the main thread");
@@ -127,6 +128,23 @@ fn check_macos_window_management() {
                 MoveRequest,
                 DisplayFallback,
             ) -> Result<(), WindowPlacementError>,
+    );
+    fn require_send<T: Send>() {}
+    require_send::<CapturedWindow>();
+    prepare_accessibility_capture();
+    let invalid = capture_accessibility_window((f64::NAN, 0.0), 0, 0.016, || true, |_| true);
+    assert!(invalid.is_none());
+    std::hint::black_box(
+        place_window
+            as fn(
+                MainThreadMarker,
+                &CapturedWindow,
+                PlacementRequest,
+                DisplayFallback,
+            ) -> Result<(), WindowPlacementError>,
+    );
+    std::hint::black_box(
+        read_window_frame as fn(&CapturedWindow) -> Result<Rect, AccessibilityError>,
     );
 
     let pid = i32::try_from(std::process::id()).unwrap();

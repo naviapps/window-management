@@ -202,16 +202,12 @@ pub(super) fn captured_frame(window: &AXUIElement) -> Result<Rect, Accessibility
     if !unsafe { AXIsProcessTrusted() } {
         return Err(AccessibilityError::AccessibilityNotTrusted);
     }
-    // The timeout applies to this element, which the host captured earlier.
+    // The timeout applies to the previously captured element.
     status_result(unsafe { window.set_messaging_timeout(0.2) })?;
-    read_window_frame(window)
+    read_element_frame(window)
 }
 
-/// Read the position and positive size of a caller-owned window in one query.
-///
-/// Coordinates use the primary display's top-left origin. The caller's
-/// messaging timeout stays in effect for this query.
-pub fn read_window_frame(window: &AXUIElement) -> Result<Rect, AccessibilityError> {
+pub(super) fn read_element_frame(window: &AXUIElement) -> Result<Rect, AccessibilityError> {
     let position = CFString::from_static_str(POSITION);
     let size = CFString::from_static_str(SIZE);
     let attributes = CFArray::from_objects(&[&*position, &*size]);

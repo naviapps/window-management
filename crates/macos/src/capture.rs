@@ -1,10 +1,46 @@
-use std::ptr::NonNull;
+use std::{cell::Cell, marker::PhantomData, ptr::NonNull};
 
 use objc2_application_services::{AXError, AXIsProcessTrusted, AXUIElement};
 use objc2_core_foundation::{CFRetained, CFString};
 use window_management::Rect;
 
-use crate::accessibility::{copied_attribute, read_window_frame};
+use crate::accessibility::{AccessibilityError, copied_attribute, read_element_frame};
+
+/// A retained Accessibility window selected by hit testing.
+///
+/// Ownership may move between threads. The native reference stays private, and
+/// shared access across threads is prohibited.
+///
+/// ```compile_fail
+/// use window_management_macos::CapturedWindow;
+/// fn require_sync<T: Sync>() {}
+/// require_sync::<CapturedWindow>();
+/// ```
+pub struct CapturedWindow {
+    pub(super) element: CFRetained<AXUIElement>,
+    _exclusive: PhantomData<Cell<()>>,
+}
+
+// SAFETY: The SDK owns the retained AX reference, never clones or exposes it,
+// and allows only one thread to access it at a time. AX references are Core
+// Foundation objects whose retained ownership can be transferred and released
+// on another thread. AX operations cannot overlap a safe ownership transfer.
+unsafe impl Send for CapturedWindow {}
+
+/// Initialize the Accessibility client on the calling thread without prompting.
+pub fn prepare_accessibility_capture() {
+    if unsafe { AXIsProcessTrusted() } {
+        let _ = unsafe { AXUIElement::new_system_wide() };
+    }
+}
+
+/// Read the captured window's position and positive size in one query.
+///
+/// Coordinates use the primary display's top-left origin. The captured
+/// element's current messaging timeout stays in effect for this query.
+pub fn read_window_frame(window: &CapturedWindow) -> Result<Rect, AccessibilityError> {
+    read_element_frame(&window.element)
+}
 
 /// Retain the Accessibility window covering a point and report its owner PID.
 /// `point` uses the top-left of the primary display as origin. The calling thread
@@ -21,7 +57,7 @@ pub fn capture_accessibility_window(
     messaging_timeout: f32,
     mut should_continue: impl FnMut() -> bool,
     accepts_owner: impl FnOnce(i32) -> bool,
-) -> Option<(CFRetained<AXUIElement>, i32)> {
+) -> Option<(CapturedWindow, i32)> {
     let (x, y) = (point.0 as f32, point.1 as f32);
     if !x.is_finite()
         || !y.is_finite()
@@ -44,14 +80,21 @@ pub fn capture_accessibility_window(
     if !should_continue() {
         return None;
     }
-    capture_hit(
+    let (element, pid) = capture_hit(
         hit,
         point,
         excluded_pid,
         messaging_timeout,
         should_continue,
         accepts_owner,
-    )
+    )?;
+    Some((
+        CapturedWindow {
+            element,
+            _exclusive: PhantomData,
+        },
+        pid,
+    ))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -96,7 +139,7 @@ impl HitElement for CFRetained<AXUIElement> {
     }
 
     fn frame(&self) -> Option<Rect> {
-        read_window_frame(self).ok()
+        read_element_frame(self).ok()
     }
 }
 
@@ -138,12 +181,33 @@ fn capture_hit<E: HitElement>(
 
 #[cfg(test)]
 mod tests {
-    use std::cell::Cell;
-
     use super::*;
 
     const POINT: (f64, f64) = (-40.0, -20.0);
     const TIMEOUT: f32 = 0.016;
+
+    #[test]
+    fn retained_reference_keeps_its_identity_when_moved_to_another_thread() {
+        let current_pid = i32::try_from(std::process::id()).unwrap();
+        // Use an application element to exercise ownership transfer without
+        // requiring permission to query or change a live window.
+        let (captured, address) = std::thread::spawn(move || {
+            let element = unsafe { AXUIElement::new_application(current_pid) };
+            let address = CFRetained::as_ptr(&element).as_ptr() as usize;
+            let captured = CapturedWindow {
+                element,
+                _exclusive: PhantomData,
+            };
+            (captured, address)
+        })
+        .join()
+        .unwrap();
+        assert_eq!(
+            CFRetained::as_ptr(&captured.element).as_ptr() as usize,
+            address
+        );
+        assert_eq!(captured.element.owner_pid(), Some(current_pid));
+    }
 
     struct Element {
         role: Role,
