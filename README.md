@@ -198,7 +198,7 @@ It exercises placement, display selection and macOS window query entry points.
 To run only the installed client, use the pinned SDK Tooling task.
 
 ```sh
-mise run sdk-tooling -- rust-c-consumers --language rust
+mise run sdk-tooling -- rust-consumers
 ```
 
 For a shallow checkout, pass a complete repository or bundle with
